@@ -1,6 +1,7 @@
 name: Convert and test Real-CUGAN
 on:
   workflow_dispatch:
+  workflow_call:
   push:
     branches: [realcugan-reader]
     paths: ['RealCUGAN/**', '.github/workflows/realcugan.yml']
