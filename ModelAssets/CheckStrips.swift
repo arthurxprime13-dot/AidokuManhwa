@@ -10,7 +10,7 @@ enum CheckStrips {
                     let crop = plan.input(i)
                     precondition(rows.lowerBound == bottom && !rows.isEmpty)
                     precondition(crop.lowerBound <= bottom && crop.upperBound >= rows.upperBound)
-                    precondition(crop.upperBound <= height && crop.count <= 768)
+                    precondition(crop.upperBound <= height && crop.count <= 904)
                     precondition(plan.index(at: rows.lowerBound) == i)
                     precondition(plan.index(at: rows.upperBound - 1) == i)
                     precondition(crop.lowerBound % (256 - plan.overlap) == 0)

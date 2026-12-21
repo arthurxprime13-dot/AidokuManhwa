@@ -47,7 +47,7 @@ actor ModelManager {
     static let bundledModel: ModelInfo? = {
         guard #available(iOS 16, *), let url = bundledURL,
               FileManager.default.fileExists(atPath: url.path),
-              let data = try? Data(contentsOf: url.appendingPathExtension("json")),
+              let data = try? Data(contentsOf: URL(fileURLWithPath: url.path + ".json")),
               let info = try? JSONDecoder().decode(ModelInfo.self, from: data),
               info.file == cuganFile else { return nil }
         return info
@@ -56,7 +56,7 @@ actor ModelManager {
         Bundle.main.resourceURL?.appendingPathComponent("ReaderModels/Models/").appendingPathComponent(cuganFile)
     }
 
-    nonisolated static var usesStripReader: Bool {
+    static var usesStripReader: Bool {
         let defaults = UserDefaults.standard
         return defaults.bool(forKey: "Reader.upscaleImages")
             && !defaults.bool(forKey: "Reader.downsampleImages")

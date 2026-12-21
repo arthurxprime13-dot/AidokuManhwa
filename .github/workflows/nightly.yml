@@ -37,3 +37,19 @@ jobs:
           name: Aidoku-RealCUGAN
           path: '*.ipa'
           if-no-files-found: error
+  smoke-test:
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Check Aidoku loader, predictions and section joins
+        run: |
+          mkdir -p build/app/ReaderModels build/stock/Documents
+          unzip -q ModelAssets/RealCUGAN-Aidoku.zip -d build/app/ReaderModels
+          unzip -q ModelAssets/RealCUGAN-Aidoku.zip -d build/stock/Documents
+          swiftc -O ModelAssets/CheckModel.swift Aidoku/Core/Upscaling/*.swift Aidoku/Core/Utilities/JSONAnyValue.swift -o build/app/check
+          cp build/app/check build/stock/check
+          build/stock/check --local
+          build/app/check
