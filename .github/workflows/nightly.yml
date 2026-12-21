@@ -1,38 +1,39 @@
-name: Build and upload nightly ipa
-
+name: Build Aidoku with Real-CUGAN
 on:
   workflow_dispatch:
   push:
     branches: [realcugan-reader]
-    paths: ['Aidoku/**', '.github/workflows/nightly.yml']
-
+    paths: ['Aidoku/**', 'ModelAssets/**', '.github/workflows/nightly.yml']
+permissions:
+  contents: read
 jobs:
   build:
     runs-on: xcode-27
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
-      # "xcode-27" image comes with necessary software preinstalled
-      # - name: Set up Xcode
-      #   uses: maxim-lobanov/setup-xcode@v1
-      #   with:
-      #     xcode-version: "27.0"
-      # - name: Install Xcode platforms
-      #   run: |
-      #     xcrun simctl list > /dev/null # fixes next command sometimes failing
-      #     xcodebuild -downloadPlatform iOS
-      - name: Get commit SHA
-        id: commitinfo
-        run: echo "sha_short=$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
-      - name: Build
-        run: xcodebuild -scheme "Aidoku" -configuration Release archive -archivePath build/Aidoku.xcarchive -skipPackagePluginValidation CODE_SIGN_IDENTITY= CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=NO
-      - name: Package ipa
+        with:
+          persist-credentials: false
+      - name: Test strip coverage and verify model
+        run: |
+          swiftc Aidoku/Core/Upscaling/StripPlan.swift ModelAssets/CheckStrips.swift -o "$RUNNER_TEMP/strips"
+          "$RUNNER_TEMP/strips"
+          echo 'fab02b2a72157a6d629f107b293cd6a6ab4c09b1c8285368dbbcfeac139e2547  ModelAssets/RealCUGAN-Aidoku.zip' | shasum -a 256 -c -
+          unzip -t ModelAssets/RealCUGAN-Aidoku.zip
+      - name: Build unsigned archive
+        run: |
+          set -o pipefail
+          xcodebuild -quiet -scheme Aidoku -configuration Release archive -archivePath build/Aidoku.xcarchive \
+            -skipPackagePluginValidation CODE_SIGN_IDENTITY= CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=NO
+      - name: Package app and offline model
         run: |
           mkdir Payload
-          cp -r build/Aidoku.xcarchive/Products/Applications/Aidoku.app Payload
-          zip -r Aidoku-iOS_nightly-${{ steps.commitinfo.outputs.sha_short }}.ipa Payload
-      - name: Upload artifacts
-        uses: actions/upload-artifact@v4
+          cp -R build/Aidoku.xcarchive/Products/Applications/Aidoku.app Payload/
+          unzip -q ModelAssets/RealCUGAN-Aidoku.zip -d Payload/Aidoku.app/ReaderModels
+          cp RealCUGAN/LICENSE Payload/Aidoku.app/ReaderModels/LICENSE.txt
+          zip -qry "Aidoku-RealCUGAN-$(git rev-parse --short=8 HEAD).ipa" Payload
+      - uses: actions/upload-artifact@v6
         with:
-          name: Aidoku-iOS_nightly-${{ steps.commitinfo.outputs.sha_short }}.ipa
-          path: Aidoku-iOS_nightly-${{ steps.commitinfo.outputs.sha_short }}.ipa
+          name: Aidoku-RealCUGAN
+          path: '*.ipa'
           if-no-files-found: error

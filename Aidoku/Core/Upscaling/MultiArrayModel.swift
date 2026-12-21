@@ -51,8 +51,9 @@ class MultiArrayModel: ImageProcessingModel {
 extension MultiArrayModel {
     func process(_ image: CGImage) async -> CGImage? {
         let overlap = configuredTileOverlap
-        if overlap > 0 && shrinkSize == 0 {
-            return await processOverlapping(image, overlap: overlap)
+        // Use the bounded row processor in Fast mode too for overlap-capable models.
+        if tileOverlap > 0 && shrinkSize == 0 {
+            return processOverlapping(image, overlap: overlap)
         }
 
         let width = image.width
@@ -268,7 +269,12 @@ extension MultiArrayModel {
 
 extension MultiArrayModel {
     // process overlapping tiles one row at a time to bound intermediate memory
-    private func processOverlapping(_ image: CGImage, overlap: Int) async -> CGImage? {
+    func processStrip(_ image: CGImage, overlap: Int) -> CGImage? {
+        guard blockSize == 256, scale == 2, shrinkSize == 0, overlap <= tileOverlap else { return nil }
+        return processOverlapping(image, overlap: overlap)
+    }
+
+    private func processOverlapping(_ image: CGImage, overlap: Int) -> CGImage? {
         let width = image.width
         let height = image.height
         let channels = 4
@@ -340,7 +346,8 @@ extension MultiArrayModel {
                 }
 
                 let outputWidth = min(blockSize, width - originX) * scale
-                guard prediction.count >= predictionChannelStride * 3 else {
+                guard prediction.dataType == .float32,
+                      prediction.count >= predictionChannelStride * 3 else {
                     LogManager.logger.error("Multiarray model returned an unexpected output shape")
                     return nil
                 }
@@ -556,7 +563,7 @@ private extension CGImage {
         let grayscaleMask: [UInt8]? = if preserveGrayscale {
             createGrayscaleMask(pixelData: u8Array)
         } else {
-            []
+            nil
         }
 
         var rArr = [Float](repeating: 0, count: mainW * mainH)

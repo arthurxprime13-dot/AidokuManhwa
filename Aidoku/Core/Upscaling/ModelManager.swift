@@ -43,6 +43,27 @@ struct ModelInfo: Codable {
 actor ModelManager {
     static let shared = ModelManager()
 
+    static let cuganFile = "RealCUGAN-SE-2x-noise1.mlpackage"
+    static let bundledModel: ModelInfo? = {
+        guard #available(iOS 16, *), let url = bundledURL,
+              FileManager.default.fileExists(atPath: url.path),
+              let data = try? Data(contentsOf: url.appendingPathExtension("json")),
+              let info = try? JSONDecoder().decode(ModelInfo.self, from: data),
+              info.file == cuganFile else { return nil }
+        return info
+    }()
+    private static var bundledURL: URL? {
+        Bundle.main.resourceURL?.appendingPathComponent("ReaderModels/Models/").appendingPathComponent(cuganFile)
+    }
+
+    nonisolated static var usesStripReader: Bool {
+        let defaults = UserDefaults.standard
+        return defaults.bool(forKey: "Reader.upscaleImages")
+            && !defaults.bool(forKey: "Reader.downsampleImages")
+            && defaults.bool(forKey: "Reader.cuganStrips")
+            && shared.getEnabledModelFileName() == cuganFile
+    }
+
     static private let modelListUrl = URL(string: "http://upscale.aidoku.app/models.json")!
     static private let supportedModelTypes: Set<String> = ["multiarray", "image"]
 
@@ -115,7 +136,9 @@ actor ModelManager {
             return []
         }
 
-        return files.compactMap { file in
+        let builtin = Self.bundledModel
+        let local: [ModelInfo] = files.compactMap { file in
+            guard file != builtin?.file else { return nil }
             guard file.hasSuffix(".mlpackage") || file.hasSuffix(".mlmodel") else { return nil }  // only show models
 
             let filePath = (modelsDir.path as NSString).appendingPathComponent(file)
@@ -168,6 +191,7 @@ actor ModelManager {
 
             return info
         }
+        return [builtin].compactMap { $0 } + local
     }
 
     // get new models and updates from the server
@@ -201,6 +225,9 @@ actor ModelManager {
     // set the currently enabled model
     nonisolated func setEnabledModel(fileName: String?) {
         UserDefaults.standard.set(fileName, forKey: "Data.enabledModelFile")
+        DispatchQueue.main.async {
+            NotificationCenter.default.post(name: .init("Data.enabledModelFile"), object: nil)
+        }
     }
 
     // get currently enabled model file name
@@ -250,7 +277,8 @@ extension ModelManager {
     private func loadModel(info: ModelInfo) throws -> ImageProcessingModel? {
         let modelsDir = try modelsDirectory()
         let fileName = (info.file as NSString).lastPathComponent
-        let fileURL = modelsDir.appendingPathComponent(fileName)
+        let builtin = Self.bundledModel.flatMap { $0.file == fileName ? $0 : nil }
+        let fileURL = builtin.flatMap { _ in Self.bundledURL } ?? modelsDir.appendingPathComponent(fileName)
 
         // return cached model if available
         if let cached = imageModelCache[fileName] {
@@ -258,7 +286,7 @@ extension ModelManager {
         }
 
         // get model type from given info, or try loading from metadata
-        var info = info
+        var info = builtin ?? info
         if info.type == nil {
             let metadataURL = try metadataURL(forModelFile: fileName)
             if

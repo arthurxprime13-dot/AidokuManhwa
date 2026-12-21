@@ -366,6 +366,9 @@ extension ReaderWebtoonViewController {
     // Update current page when scrolling
     override func scrollViewDidScroll(_ scrollView: UIScrollView) {
         super.scrollViewDidScroll(scrollView)
+        for case let node as ReaderWebtoonPageNode in collectionNode.visibleNodes {
+            node.updateStrips()
+        }
 
         isScrolling = true
 

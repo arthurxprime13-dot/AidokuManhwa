@@ -10,8 +10,9 @@ import UIKit
 import Vision
 
 struct UpscaleProcessor: ImageProcessing {
+    private let settings = ImageProcessingSettingsKey.getProcessorSettingsKey()
     var identifier: String {
-        "com.github.Aidoku/Aidoku/upscale"
+        "com.github.Aidoku/Aidoku/upscale/\(settings)"
     }
 
     func process(_ image: PlatformImage) -> PlatformImage? {

@@ -508,6 +508,12 @@ extension Settings {
                         value: .page(.init(items: []))
                     ),
                     .init(
+                        key: "Reader.cuganStrips",
+                        title: NSLocalizedString("CUGAN_STRIPS"),
+                        requires: "Reader.upscaleImages",
+                        value: .toggle(.init())
+                    ),
+                    .init(
                         key: "Reader.upscaleMaxHeight",
                         title: NSLocalizedString("UPSCALE_MAX_IMAGE_HEIGHT"),
                         requires: "Reader.upscaleImages",

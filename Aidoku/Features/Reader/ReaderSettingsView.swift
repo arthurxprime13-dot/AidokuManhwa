@@ -114,6 +114,13 @@ struct ReaderSettingsView: View {
                                 }
                                 SettingView(
                                     setting: .init(
+                                        key: "Reader.cuganStrips",
+                                        title: NSLocalizedString("CUGAN_STRIPS"),
+                                        value: .toggle(.init())
+                                    )
+                                )
+                                SettingView(
+                                    setting: .init(
                                         key: "Reader.upscaleMaxHeight",
                                         title: NSLocalizedString("UPSCALE_MAX_IMAGE_HEIGHT"),
                                         value: .stepper(.init(

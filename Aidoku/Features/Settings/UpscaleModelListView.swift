@@ -44,14 +44,17 @@ struct UpscaleModelListView: View {
                         modelItem(model: model, installed: true)
                     }
                     .foregroundStyle(.primary)
+                    .deleteDisabled(model.file == ModelManager.bundledModel?.file)
                     .contextMenu {
-                        Button(role: .destructive) {
-                            if let index = models.firstIndex(where: { $0.file == model.file }) {
-                                models.remove(at: index)
+                        if model.file != ModelManager.bundledModel?.file {
+                            Button(role: .destructive) {
+                                if let index = models.firstIndex(where: { $0.file == model.file }) {
+                                    models.remove(at: index)
+                                }
+                                remove(modelFiles: [model.file])
+                            } label: {
+                                Label(NSLocalizedString("REMOVE"), systemImage: "trash")
                             }
-                            remove(modelFiles: [model.file])
-                        } label: {
-                            Label(NSLocalizedString("REMOVE"), systemImage: "trash")
                         }
                     }
                 }

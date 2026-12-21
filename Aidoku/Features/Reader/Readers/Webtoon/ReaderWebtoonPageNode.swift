@@ -32,6 +32,37 @@ class ReaderWebtoonPageNode: BaseObservingCellNode {
     var ratio: CGFloat?
 
     private var pageLoadTask: Task<Void, Never>?
+    private var renderStrips = false
+    @MainActor private var stripOverlay: StripOverlay?
+
+    @MainActor
+    func updateStrips() {
+        guard renderStrips, isVisible, let delegate, let image,
+              image.imageOrientation == .up, let source = image.cgImage,
+              source.width <= 2048, let host = imageNode.imageView else {
+            stripOverlay?.reset()
+            stripOverlay = nil
+            return
+        }
+        if stripOverlay?.matches(source, host: host) != true {
+            stripOverlay?.reset()
+            stripOverlay = StripOverlay(source: source, host: host)
+        }
+        stripOverlay?.update(in: delegate.scrollView)
+    }
+
+    private func releaseStrips() {
+        Task { @MainActor [weak self] in
+            self?.stripOverlay?.reset()
+            self?.stripOverlay = nil
+        }
+    }
+
+    override func didExitVisibleState() {
+        super.didExitVisibleState()
+        releaseStrips()
+    }
+
     private var imageTask: ImageTask?
     private var imageProcessingTask: Task<UIImage?, Never>?
 
@@ -126,6 +157,9 @@ class ReaderWebtoonPageNode: BaseObservingCellNode {
     override func layout() {
         super.layout()
 
+        if renderStrips {
+            Task { @MainActor [weak self] in self?.updateStrips() }
+        }
         if needsDictionaryOverlayRender {
             renderDictionaryOverlaysIfNeeded()
         }
@@ -199,6 +233,7 @@ class ReaderWebtoonPageNode: BaseObservingCellNode {
                 Task { @MainActor in
                     delegate.scrollView.contentOffset = delegate.collectionNode.contentOffset
                     delegate.zoomView.adjustContentSize()
+                    self.updateStrips()
                 }
             }
             context.completeTransition(true)
@@ -317,6 +352,7 @@ extension ReaderWebtoonPageNode {
         progressNode.isHidden = false
         progressNode.isUserInteractionEnabled = false
 
+        renderStrips = ModelManager.usesStripReader
         if let image = page.image {
             self.image = image
             if isNodeLoaded {
@@ -362,7 +398,7 @@ extension ReaderWebtoonPageNode {
         }
         if shouldDownsample {
             processors.append(await DownsampleProcessor(width: width))
-        } else if shouldUpscale {
+        } else if shouldUpscale && !renderStrips {
             processors.append(UpscaleProcessor())
         }
 
@@ -392,6 +428,7 @@ extension ReaderWebtoonPageNode {
             guard !Task.isCancelled else { return }
             image = response.image
             if response.container.type == .gif, let data = response.container.data {
+                renderStrips = false
                 imageNode.animate(withGIFData: data)
             }
             if isNodeLoaded {
@@ -415,6 +452,7 @@ extension ReaderWebtoonPageNode {
                             if let result {
                                 self.image = result.image
                                 if result.type == .gif, let data = result.data {
+                                    renderStrips = false
                                     self.imageNode.animate(withGIFData: data)
                                 }
                                 if self.isNodeLoaded {
@@ -434,7 +472,7 @@ extension ReaderWebtoonPageNode {
     }
 
     private func loadImage(base64: String) async {
-        let fullKey = "\(page.key)-\(ImageProcessingSettingsKey.getProcessorSettingsKey())"
+        let fullKey = "webtoon-\(page.key)-\(ImageProcessingSettingsKey.getProcessorSettingsKey())"
         let request = ImageRequest(
             id: fullKey,
             data: { Data() },
@@ -459,7 +497,7 @@ extension ReaderWebtoonPageNode {
         let downsampleWidth = pageWidth
         let shouldDownsample = UserDefaults.standard.bool(forKey: "Reader.downsampleImages") && downsampleWidth > 0
 
-        let processingTask = Task.detached { () -> UIImage? in
+        let processingTask = Task.detached { [renderStrips] () -> UIImage? in
             guard
                 let imageData = Data(base64Encoded: base64),
                 var image = UIImage(data: imageData)
@@ -478,7 +516,7 @@ extension ReaderWebtoonPageNode {
                 if let processedImage = processor.process(image) {
                     image = processedImage
                 }
-            } else if UserDefaults.standard.bool(forKey: "Reader.upscaleImages") {
+            } else if !renderStrips && UserDefaults.standard.bool(forKey: "Reader.upscaleImages") {
                 let processor = UpscaleProcessor()
                 if let processedImage = processor.process(image) {
                     image = processedImage
@@ -527,6 +565,7 @@ extension ReaderWebtoonPageNode {
             imageNode.image = image
 
             Task { @MainActor in
+                self.updateStrips()
                 imageNode.isUserInteractionEnabled = true
                 imageNode.view.interactions
                     .filter { $0 is UIContextMenuInteraction }
@@ -562,6 +601,7 @@ extension ReaderWebtoonPageNode {
     }
 
     private func clearDisplayedImage() {
+        releaseStrips()
         imageNode.reset()
         image = nil
     }
@@ -660,6 +700,7 @@ extension ReaderWebtoonPageNode {
     }
 
     private func handleMemoryWarning() {
+        releaseStrips()
         cancelLiveTextAnalysis()
         cancelDictionaryTextAnalysis()
         clearDictionaryOverlays()
@@ -753,7 +794,7 @@ extension ReaderWebtoonPageNode {
 
         } else if page.base64 != nil {
             // For base64 images, remove using the page key
-            let fullKey = "\(page.key)-\(settingsKey)"
+            let fullKey = "webtoon-\(page.key)-\(settingsKey)"
             let request = ImageRequest(id: fullKey, data: { Data() })
             ImagePipeline.shared.cache.removeCachedImage(for: request)
 

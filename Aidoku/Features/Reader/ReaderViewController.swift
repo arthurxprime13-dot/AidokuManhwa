@@ -335,6 +335,9 @@ class ReaderViewController: BaseObservingViewController {
         // reload pages when processors change
         addObserver(forName: "Reader.downsampleImages", using: reloadBlock)
         addObserver(forName: "Reader.upscaleImages", using: reloadBlock)
+        addObserver(forName: "Reader.cuganStrips", using: reloadBlock)
+        addObserver(forName: "Data.enabledModelFile", using: reloadBlock)
+        addObserver(forName: "Reader.upscaleMaxHeight", using: reloadBlock)
         addObserver(forName: AppSettings.reader.upscaleQuality.key, using: reloadBlock)
         addObserver(forName: "Reader.cropBorders", using: reloadBlock)
         addObserver(forName: "Reader.liveText", using: reloadBlock)
