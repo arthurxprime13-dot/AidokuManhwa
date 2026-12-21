@@ -1,6 +1,10 @@
 name: Build and upload nightly ipa
 
-on: [push, workflow_dispatch]
+on:
+  workflow_dispatch:
+  push:
+    branches: [realcugan-reader]
+    paths: ['Aidoku/**', '.github/workflows/nightly.yml']
 
 jobs:
   build:
