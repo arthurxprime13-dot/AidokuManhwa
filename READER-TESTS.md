@@ -21,4 +21,8 @@ The overlay is intended for upright still images up to 2048 px wide. Animated GI
 - On macOS the Core ML conversion test measured 0.334 out of 255 mean absolute difference from the PyTorch reference with CPU-only and default compute units.
 - The Swift harness uses the app's model manager and multi-array processor. It loaded the model from both Documents and the bundle. All three Best Quality sections of a 267 × 1479 synthetic image matched the whole-image output exactly.
 - The geometry test covers Fast and Best Quality for heights 1 through 4097 and selected larger heights through 100000. This checks row coverage, not device memory.
-- On-device checks still needed include reading online, zooming, scrolling both ways, changing models, reloading and checking battery use. No phone result has been recorded.
+
+## iPhone results
+
+- 2026-12-21 — The owner reported that Method 1 worked well with Real-CUGAN SE 2× denoise 1 in the existing Aidoku installation.
+- The custom IPA and Long Strips mode remain untested on the phone. Scrolling, zooming and battery use have no separate device results yet.
