@@ -1,0 +1,70 @@
+import Foundation
+import SwiftSoup
+
+@main
+struct CheckFavorites {
+    static func main() throws {
+        let origin = "https://exhentai.org"
+        let key = "12/ab12"
+        let address = "\(origin)/g/\(key)/"
+        precondition(FavoriteItem.identity(address) == key)
+        precondition(FavoriteItem.identity("https://e-hentai.org/g/12/ab12/?p=1") == key)
+        precondition(FavoriteItem.identity("https://example.invalid/g/12/ab12/") == nil)
+        precondition(FavoriteItem.identity("https://exhentai.org.example.invalid/g/12/ab12/") == nil)
+        let header = "<div class='ido'>" + (0...10).map {
+            "<div class='fp'><div>\($0)</div><div></div><div>Tag \($0) 日本</div></div>"
+        }.joined() + "</div>"
+        let doc = try SwiftSoup.parse(header + """
+        <table class=itg><tr><td class=glname><a href="\(address)"><div class=glink>Demo</div></a></td></tr></table>
+        <a id=unext href="/favorites.php?favcat=1&amp;next=300-15">Next</a>
+        """)
+        let cats = try FavoriteSite.categories(doc)
+        precondition(cats.counts == Array(0..<10) && cats.names[9] == "Ex 10 · Tag 9 日本")
+        let (items, next) = try FavoriteSite.parse(doc, slot: 1, origin: origin)
+        precondition(items[key]?.title == "Demo" && items[key]?.slot == 1 && next == "300-15")
+        let rejected = try SwiftSoup.parse("<div>Login</div>")
+        precondition((try? FavoriteSite.categories(rejected)) == nil)
+        let thumb = try SwiftSoup.parse(header + "<div class=gl1t><a href='/g/12/ab12/'><div class=glink>Test</div></a></div>")
+        let grid = try FavoriteSite.parse(thumb, slot: 9, origin: origin)
+        precondition(grid.0[key]?.slot == 9 && grid.1 == nil)
+        print("PASS identity, category names, login rejection, list, thumbnail and composite cursor")
+
+        func snapshot(_ slot: Int?) -> FavoriteSnapshot {
+            var rows = [String: FavoriteItem]()
+            if let slot { rows[key] = .init(key: address, title: "Demo", slot: slot) }
+            return .init(labels: cats.names, entries: rows)
+        }
+        let prior = FavoriteState(owner: "fixture", labels: cats.names, slots: [key: 1])
+        func plan(_ local: Int?, _ site: Int?, _ past: FavoriteState?, preferLocal: Bool = false) throws -> FavoritePlan {
+            try FavoritePlan.make(owner: "fixture", past: past, local: snapshot(local), remote: snapshot(site),
+                                  includeUnfiled: false, preferLocal: preferLocal)
+        }
+        let cases: [(Int?, Int?, FavoriteState?, Bool, Int?)] = [
+            (nil, 2, nil, false, 2), (3, nil, nil, true, 3),
+            (1, 2, prior, false, 2), (3, 1, prior, true, 3),
+            (nil, 1, prior, true, nil), (1, nil, prior, false, nil)
+        ]
+        for (local, site, past, toSite, target) in cases {
+            let p = try plan(local, site, past)
+            precondition(p.changes.count == 1 && p.changes[0].toSite == toSite)
+            precondition(p.result.slots[key] == target && p.requiresEmptyConfirmation == (target == nil))
+            let again = try plan(target, target, p.result)
+            precondition(again.changes.isEmpty)
+        }
+        let remoteWins = try plan(4, 3, prior)
+        let localWins = try plan(4, 3, prior, preferLocal: true)
+        precondition(remoteWins.changes[0].conflict && remoteWins.result.slots[key] == 3)
+        precondition(localWins.changes[0].conflict && localWins.result.slots[key] == 4)
+        var unfiled = snapshot(1)
+        unfiled.entries[key]?.slot = nil
+        for include in [false, true] {
+            let p = try FavoritePlan.make(owner: "fixture", past: nil, local: unfiled, remote: snapshot(nil),
+                                          includeUnfiled: include, preferLocal: false)
+            precondition(p.changes.isEmpty == !include)
+        }
+        var wrong = prior
+        wrong.owner = "another"
+        precondition((try? plan(1, 1, wrong)) == nil)
+        print("PASS first merge, unlinked privacy, account isolation, two-way add/move/remove, conflicts and repeated sync")
+    }
+}

@@ -63,10 +63,16 @@ struct FavoritePlan {
     let changes: [FavoriteChange]
     let result: FavoriteState
 
+    var requiresEmptyConfirmation: Bool {
+        let removes = changes.contains { $0.target == nil }
+        return removes && (remote.entries.isEmpty || local.entries.isEmpty || result.slots.isEmpty)
+    }
+
     static func make(owner: String, past: FavoriteState?, local: FavoriteSnapshot,
                      remote: FavoriteSnapshot, includeUnfiled: Bool, preferLocal: Bool) throws -> Self {
         if let past, past.owner != owner { throw FavoriteIssue.account }
-        guard remote.labels.count == 10, remote.slots.count == remote.entries.count else { throw FavoriteIssue.invalid }
+        guard remote.labels.count == 10, Set(remote.labels).count == 10,
+              remote.slots.count == remote.entries.count else { throw FavoriteIssue.invalid }
         var changes = [FavoriteChange]()
         var merged = [String: Int]()
         let ids = Set(local.entries.keys).union(remote.entries.keys)

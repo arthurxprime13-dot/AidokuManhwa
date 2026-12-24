@@ -11,6 +11,7 @@ struct FavoriteSyncView: View {
     @State private var problem = ""
     @State private var confirm = false
     @State private var reset = false
+    @State private var allowEmpty = false
 
     var body: some View {
         NavigationView {
@@ -21,7 +22,7 @@ struct FavoriteSyncView: View {
                 } header: {
                     Text("Two-way favorites sync")
                 } footer: {
-                    Text("Preview each sync. Website names label the ten Ex categories. Assign one Ex category in Library to add or move a favorite. Remove a linked book from Library to unfavorite it on the website. Changes on both sides default to the website.")
+                    Text("Run this when you want to sync. Rename categories on the website. In Library, assign one Ex category to add or move a favorite. Remove a linked book from Library to unfavorite it on the website. The website wins conflicts by default.")
                 }
                 .disabled(busy)
                 Section {
@@ -80,7 +81,11 @@ struct FavoriteSyncView: View {
             Text("Website changes: \(writes) • Library changes: \(plan.changes.count - writes)")
             Text("Remove \(siteDeletes) website favorites and \(localDeletes) Library entries")
                 .foregroundColor(removes ? .red : .secondary)
+            if plan.requiresEmptyConfirmation {
+                Toggle("I checked the empty list and want to remove the linked entries", isOn: $allowEmpty)
+            }
             Button("Apply sync", role: removes ? .destructive : nil) { confirm = true }
+                .disabled(plan.requiresEmptyConfirmation && !allowEmpty)
                 .alert("Apply the reviewed changes?", isPresented: $confirm) {
                     Button("Apply", role: removes ? .destructive : nil) { Task { await run(apply: true) } }
                     Button("Cancel", role: .cancel) {}
@@ -90,7 +95,12 @@ struct FavoriteSyncView: View {
         } header: { Text("Review") }
         Section("Website categories") {
             ForEach(plan.remote.labels.indices, id: \.self) { index in
-                Text(plan.remote.labels[index])
+                VStack(alignment: .leading) {
+                    Text(plan.remote.labels[index])
+                    if plan.local.labels[index] != plan.remote.labels[index] {
+                        Text("Renames \(plan.local.labels[index])").font(.caption).foregroundColor(.secondary)
+                    }
+                }
             }
         }
         Section("Gallery changes") {
@@ -121,6 +131,7 @@ struct FavoriteSyncView: View {
             let remote = try await site.read()
             let local = try await FavoriteLibrary.read(past: history, remote: remote)
             if !apply {
+                allowEmpty = false
                 past = history
                 plan = try FavoritePlan.make(owner: site.owner, past: history, local: local, remote: remote,
                                              includeUnfiled: includeUnfiled, preferLocal: preferLocal)
@@ -131,10 +142,7 @@ struct FavoriteSyncView: View {
                   reviewed.local.sameMembership(as: local), reviewed.remote.sameMembership(as: remote) else {
                 throw FavoriteIssue.stale
             }
-            // Don't let a transient empty account erase a nonempty sync history.
-            if let past, !past.slots.isEmpty, remote.entries.isEmpty || local.entries.isEmpty {
-                throw FavoriteIssue.invalid
-            }
+            guard !reviewed.requiresEmptyConfirmation || allowEmpty else { throw FavoriteIssue.invalid }
             let writes = reviewed.changes.filter(\.toSite).sorted { $0.target != nil && $1.target == nil }
             for (index, action) in writes.enumerated() {
                 status = "Updating website \(index + 1) of \(writes.count)…"

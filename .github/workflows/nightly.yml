@@ -3,10 +3,21 @@ on:
   workflow_dispatch:
   push:
     branches: [realcugan-reader, ex-favorites]
-    paths: ['Aidoku/**', 'ModelAssets/**', '.github/workflows/nightly.yml']
+    paths: ['Aidoku/**', 'ModelAssets/**', 'FavoritesTests/**', '.github/workflows/nightly.yml']
 permissions:
   contents: read
 jobs:
+  favorites:
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Check favorites parser and two-way reconciliation without a live account
+        run: |
+          cp Aidoku/Features/Source/Settings/Favorite{Site,Plan}.swift FavoritesTests/Sources/
+          swift run --package-path FavoritesTests CheckFavorites
   build:
     runs-on: xcode-27
     timeout-minutes: 30
