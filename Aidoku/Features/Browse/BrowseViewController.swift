@@ -157,8 +157,14 @@ class BrowseViewController: BaseTableViewController {
         }
     }
 
+    private var lastGalleryDomain = FavoriteNavigation.domain
+
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
+        if lastGalleryDomain != FavoriteNavigation.domain {
+            lastGalleryDomain = FavoriteNavigation.domain
+            tableView.reloadData()
+        }
         navigationController?.isToolbarHidden = true
     }
 

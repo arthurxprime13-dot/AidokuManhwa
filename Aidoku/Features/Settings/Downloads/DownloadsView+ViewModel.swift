@@ -170,7 +170,7 @@ extension DownloadsView.ViewModel {
 
     private func getSourceDisplayName(_ sourceKey: String) -> String {
         if let source = SourceManager.shared.store.source(for: sourceKey) {
-            source.name
+            source.activeDisplayName
         } else {
             sourceKey
         }

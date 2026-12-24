@@ -21,7 +21,7 @@ struct ExternalSourceTableCell: View {
 
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 5) {
-                    Text(source.name)
+                    Text(source.activeDisplayName)
                         .lineLimit(1)
                     Text("v\(source.version)")
                         .foregroundStyle(.secondary)

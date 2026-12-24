@@ -138,7 +138,7 @@ extension MigrateResultsView {
         var sourceNames: [String: String] = [:]
         let sources = await SourceManager.shared.getLoadedSources()
         for source in sources {
-            sourceNames[source.key] = source.name
+            sourceNames[source.key] = source.activeDisplayName
         }
         self.sourceNames = sourceNames
     }

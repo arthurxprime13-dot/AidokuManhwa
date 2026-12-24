@@ -177,7 +177,7 @@ class SourceTableViewCell: UITableViewCell {
         self.info = info
         self.section = section
 
-        titleLabel.text = info.name
+        titleLabel.text = info.activeDisplayName
         versionLabel.text = "v" + String(info.version)
         badgeView.isHidden = info.contentRating != .primarilyNsfw
         subtitleLabel.text = SourceLanguage.displayName(for: SourceLanguage.primaryCode(for: info.languages))

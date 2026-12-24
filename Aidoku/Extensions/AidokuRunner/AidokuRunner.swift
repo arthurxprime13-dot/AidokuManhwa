@@ -8,6 +8,12 @@
 import AidokuRunner
 import Foundation
 
+extension AidokuRunner.Source {
+    var activeDisplayName: String {
+        FavoriteNavigation.name(name, key: key)
+    }
+}
+
 extension InterpreterConfiguration {
     static func defaultConfig(for sourceId: String) -> Self {
         .init(

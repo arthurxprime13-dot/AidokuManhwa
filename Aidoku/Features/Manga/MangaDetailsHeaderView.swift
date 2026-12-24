@@ -289,7 +289,7 @@ struct MangaDetailsHeaderView: View {
                 }
                 if let source, bookmarked {
                     LabelView(
-                        text: source.name,
+                        text: source.activeDisplayName,
                         background: Color(red: 0.25, green: 0.55, blue: 1).opacity(0.3)
                     )
                 }

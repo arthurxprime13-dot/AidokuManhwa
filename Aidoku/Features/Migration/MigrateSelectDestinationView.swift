@@ -42,7 +42,7 @@ struct MigrateSelectDestinationView: View {
             if !selectedSources.isEmpty {
                 Section(header: Text(NSLocalizedString("SELECTED"))) {
                     ForEach(selectedSources, id: \.sourceId) { source in
-                        Text(source.name)
+                        Text(source.activeDisplayName)
                     }
                     .onMove(perform: relocate)
                     .onDelete(perform: delete)
@@ -135,7 +135,7 @@ extension MigrateSelectDestinationView {
                     imageUrl: source.iconUrl,
                     iconSize: 32
                 )
-                Text(source.name)
+                Text(source.activeDisplayName)
                 Spacer(minLength: 0) // for ios 15
             }
         }

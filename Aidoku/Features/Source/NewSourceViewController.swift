@@ -230,8 +230,17 @@ class NewSourceViewController: UIViewController {
         constrain()
     }
 
+    @objc private func refreshSourceTitle() {
+        title = source.activeDisplayName
+    }
+
     func configure() {
-        title = source.name
+        refreshSourceTitle()
+        if source.key == FavoriteSite.source {
+            NotificationCenter.default.addObserver(
+                self, selector: #selector(refreshSourceTitle), name: .init("refresh-content"), object: nil
+            )
+        }
         view.backgroundColor = .systemBackground
 
         loadNavbarButtons()

@@ -107,7 +107,7 @@ extension MigrateSourcesView {
                 let coverUrl = source?.imageUrl
                 return MigrateSourceInfo(
                     id: id,
-                    name: source?.name,
+                    name: source?.activeDisplayName,
                     langs: source?.languages ?? [],
                     coverUrl: coverUrl,
                     source: source

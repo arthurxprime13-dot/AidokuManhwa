@@ -4,6 +4,17 @@ import SwiftSoup
 @main
 struct CheckFavorites {
     static func main() throws {
+        let gallery = FavoriteSite.source
+        precondition(FavoriteNavigation.name("E-Hentai", key: gallery, domain: "exhentai.org") == "ExHentai")
+        precondition(FavoriteNavigation.name("E-Hentai", key: gallery, domain: "e-hentai.org") == "E-Hentai")
+        precondition(FavoriteNavigation.name("Other", key: "other", domain: "exhentai.org") == "Other")
+        let ids = ["favorites"] + (0..<10).map { "favorites_\($0)" } + ["watched", "latest"]
+        precondition(FavoriteNavigation.menuOffsets(key: gallery, ids: ids, home: true) == Array(1...11))
+        precondition(FavoriteNavigation.menuOffsets(key: gallery, ids: ids, home: false) == Array(0...10))
+        precondition(FavoriteNavigation.menuOffsets(key: "other", ids: ids, home: true).isEmpty)
+        precondition(FavoriteNavigation.menuOffsets(key: gallery, ids: ["favorites"], home: true).isEmpty)
+        precondition(FavoriteNavigation.menuOffsets(key: gallery, ids: ["latest", "favorites_9", "favorites"], home: true) == [3, 2])
+        print("PASS gallery domain names and favorites menu offsets")
         let origin = "https://exhentai.org"
         let key = "12/ab12"
         let address = "\(origin)/g/\(key)/"

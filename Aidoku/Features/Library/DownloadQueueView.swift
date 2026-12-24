@@ -107,7 +107,7 @@ struct DownloadQueueView: View {
                                 iconSize: 29
                             )
                             .scaleEffect(0.75)
-                            Text(source?.name ?? section.sourceId)
+                            Text(source?.activeDisplayName ?? section.sourceId)
                         }
                     }
                 }

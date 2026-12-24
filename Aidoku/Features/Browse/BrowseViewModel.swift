@@ -196,7 +196,7 @@ class BrowseViewModel {
                 return
             }
             func searchFilter(_ info: SourceInfo) -> Bool {
-                let fields: [String] = [info.name.lowercased()]
+                let fields: [String] = [info.name.lowercased(), info.activeDisplayName.lowercased()]
                     + info.altNames.map({ $0.lowercased() })
                     + info.urls.map({ $0.lowercased() })
                 return fields.contains { $0.contains(query) }

@@ -120,7 +120,7 @@ struct SourceSettingsView: View {
                 resetSettings()
             }
         } message: {
-            Text(String(format: NSLocalizedString("RESET_SETTINGS_CONFIRM_%@"), source.name))
+            Text(String(format: NSLocalizedString("RESET_SETTINGS_CONFIRM_%@"), source.activeDisplayName))
         }
         .confirmationDialogOrAlert(NSLocalizedString("CLEAR_SOURCE_CACHE"), isPresented: $showingClearCacheConfirm, titleVisibility: .visible) {
             Button(NSLocalizedString("CLEAR"), role: .destructive) {

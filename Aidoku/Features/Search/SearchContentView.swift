@@ -175,7 +175,7 @@ struct SearchContentView: View {
                             iconSize: 29
                         )
                         .scaleEffect(0.75)
-                        Text(source.name)
+                        Text(source.activeDisplayName)
 
                         Spacer()
 

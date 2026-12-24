@@ -10,6 +10,7 @@ import AidokuRunner
 
 struct SourceTableCell: View {
     let source: AidokuRunner.Source
+    @AppStorage(FavoriteNavigation.domainKey) private var domain = "e-hentai.org"
 
     var body: some View {
         HStack(spacing: 12) {
@@ -17,7 +18,7 @@ struct SourceTableCell: View {
 
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 5) {
-                    Text(source.name)
+                    Text(FavoriteNavigation.name(source.name, key: source.key, domain: domain))
                     Text("v\(source.version)")
                         .foregroundStyle(.secondary)
 

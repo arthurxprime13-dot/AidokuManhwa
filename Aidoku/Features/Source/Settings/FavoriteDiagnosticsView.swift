@@ -98,13 +98,13 @@ struct FavoriteDiagnosticsView: View {
                 Section {
                     Text(disk)
                 } header: { Text("Saved downloads") } footer: {
-                    Text("Find the chapter under Settings → Downloads → E-Hentai. Hold the chapter and choose Share to export it.")
+                    Text("Find the chapter under Settings → Downloads → \(source.activeDisplayName). Hold the chapter and choose Share to export it.")
                 }
                 Section {
                     Text(options)
                     Text(queue)
                 } header: { Text("Download queue") } footer: {
-                    Text("Only E-Hentai source activity from this app session is shown. Keep Aidoku open while testing one small download.")
+                    Text("Only this source’s activity from this app session is shown. Keep Aidoku open while testing one small download.")
                 }
                 Section {
                     Button {

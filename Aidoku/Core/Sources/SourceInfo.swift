@@ -23,6 +23,10 @@ struct SourceInfo: Hashable {
 
     var externalInfo: ExternalSourceInfo?
 
+    var activeDisplayName: String {
+        FavoriteNavigation.name(name, key: sourceId)
+    }
+
     var isMultiLanguage: Bool {
         languages.isEmpty || languages.count > 1 || languages.first == "multi"
     }

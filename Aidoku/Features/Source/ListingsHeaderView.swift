@@ -73,33 +73,18 @@ struct ListingsHeaderView: View {
                 } else {
                     listings.map { $0.name }
                 }
-                ForEach(options.indices, id: \.self) { offset in
-                    let option = options[offset]
-                    let active = selectedListing == offset
-                    Button {
-                        selectedListing = offset
-                    } label: {
-                        let label = Text(option)
-                            .padding(.horizontal, 13)
-                            .padding(.vertical, 8)
-                            .font(.footnote.weight(.medium))
-                            .foregroundStyle(active ? Color.white : Color.primary)
-
-                        if #available(iOS 26.0, *) {
-                            label
-                                .glassEffect(active ? .regular.tint(.accentColor) : .regular)
-                        } else {
-                            label
-                                .background(
-                                    RoundedRectangle(cornerRadius: 100)
-                                        .fill(
-                                            Color(
-                                                uiColor: active
-                                                    ? .tintColor
-                                                    : .secondarySystemFill
-                                            )
-                                        )
-                                )
+                let menu = FavoriteNavigation.menuOffsets(
+                    key: source.key, ids: listings.map(\.id), home: source.features.providesHome
+                )
+                let visible = options.indices.filter { !menu.dropFirst().contains($0) }
+                ForEach(visible, id: \.self) { offset in
+                    if offset == menu.first {
+                        favoritesMenu(options: options, offsets: menu)
+                    } else {
+                        Button {
+                            selectedListing = offset
+                        } label: {
+                            pill(options[offset], active: selectedListing == offset)
                         }
                     }
                 }
@@ -108,6 +93,47 @@ struct ListingsHeaderView: View {
         }
         .scrollClipDisabledPlease()
         .padding(.top, -11)
+    }
+
+    private func favoritesMenu(options: [String], offsets: [Int]) -> some View {
+        let slot = offsets.firstIndex(of: selectedListing) ?? 0
+        let title = slot == 0 ? "Favorites" : "Favorites · \(slot)"
+        return Menu {
+            ForEach(offsets, id: \.self) { index in
+                let name = index == offsets.first ? "All Favorites" : options[index]
+                Button {
+                    selectedListing = index
+                } label: {
+                    if selectedListing == index {
+                        Label(name, systemImage: "checkmark")
+                    } else {
+                        Text(name)
+                    }
+                }
+            }
+        } label: {
+            pill(title, active: offsets.contains(selectedListing), dropdown: true)
+        }
+        .buttonStyle(.plain)
+    }
+
+    @ViewBuilder private func pill(_ title: String, active: Bool, dropdown: Bool = false) -> some View {
+        let label = HStack(spacing: 4) {
+            Text(title).lineLimit(1)
+            if dropdown {
+                Image(systemName: "chevron.down").font(.caption2.weight(.semibold))
+            }
+        }
+        .padding(.horizontal, 13)
+        .padding(.vertical, 8)
+        .font(.footnote.weight(.medium))
+        .foregroundStyle(active ? Color.white : Color.primary)
+
+        if #available(iOS 26.0, *) {
+            label.glassEffect(active ? .regular.tint(.accentColor) : .regular)
+        } else {
+            label.background(Capsule().fill(Color(uiColor: active ? .tintColor : .secondarySystemFill)))
+        }
     }
 
     static var placeholder: some View {
