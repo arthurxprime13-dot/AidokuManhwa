@@ -874,6 +874,30 @@ extension Settings {
             ]))
         ),
         .init(
+            title: "Activity Log",
+            value: .group(.init(
+                footer: "Records taps, screens, page loading, slow frames and what the app was running when it froze. "
+                    + "It never records titles, links, account values or typed text. The log stays on this iPhone until you share it.",
+                items: [
+                .init(
+                    key: ActivityLog.settingKey,
+                    title: "Record Activity",
+                    value: .toggle(.init())
+                ),
+                .init(
+                    key: "Logs.activityShare",
+                    title: "Share Activity Log",
+                    value: .button(.init())
+                ),
+                .init(
+                    key: "Logs.activityClear",
+                    title: "Clear Activity Log",
+                    value: .button(.init())
+                )
+                ]
+            ))
+        ),
+        .init(
             title: NSLocalizedString("ADVANCED"),
             value: .group(.init(items: [
                 .init(

@@ -57,7 +57,16 @@ struct MangaView: View {
         self._openAction = State(initialValue: openAction)
     }
 
+    private var isGallery: Bool {
+        viewModel.source?.key == FavoriteSite.source && editMode == .inactive
+            && viewModel.chapters.count == 1 && viewModel.chapters.first?.locked == false
+            && FavoriteItem.identity(viewModel.manga.key) != nil
+    }
+
     var body: some View {
+        let _ = ActivityMonitor.redraw("details page")
+        // Read here so the reader cover below always gets the page that was just tapped.
+        let startPage = galleryPage
         let list = ScrollViewReader { proxy in
             List(selection: $selectedChapters) {
                 headerView
@@ -74,10 +83,7 @@ struct MangaView: View {
                     .frame(maxWidth: .infinity)
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
-                } else if let source = viewModel.source, source.key == FavoriteSite.source,
-                          editMode == .inactive, viewModel.chapters.count == 1,
-                          let chapter = viewModel.chapters.first, !chapter.locked,
-                          FavoriteItem.identity(viewModel.manga.key) != nil {
+                } else if isGallery, let source = viewModel.source, let chapter = viewModel.chapters.first {
                     galleryView(source: source, chapter: chapter)
                 } else {
                     ForEach(viewModel.chapters.indices, id: \.self) { index in
@@ -256,7 +262,7 @@ struct MangaView: View {
                         return mangaWithFilteredChapters
                     }(),
                     chapter: chapter,
-                    startPage: galleryPage
+                    startPage: startPage
                 )
                 .ignoresSafeArea()
                 .navigationTransitionZoom(sourceID: chapter, in: transitionNamespace)
@@ -267,6 +273,8 @@ struct MangaView: View {
 
         if #available(iOS 26.0, *) {
             list
+                // Bright thumbnails passing behind the glass buttons make them flash.
+                .scrollEdgeEffectStyle(isGallery ? .hard : nil, for: [.top, .bottom])
                 .toolbar {
                     toolbarContentiOS26
                 }
@@ -337,6 +345,7 @@ extension MangaView {
     func galleryView(source: AidokuRunner.Source, chapter: AidokuRunner.Chapter) -> some View {
         let status = viewModel.downloadStatus[chapter.key, default: .none]
         return GalleryPreviewsView(source: source, key: viewModel.manga.key, open: { page in
+            ActivityLog.note("Gallery · open page \(page)")
             galleryPage = page
             openChapter = chapter
         }) {

@@ -24,5 +24,7 @@ The overlay is intended for upright still images up to 2048 px wide. Animated GI
 
 ## iPhone results
 
+- 2026-12-24 — Gallery v7 (2e4e120d): the owner reported a laggy page with dropped frames and glass buttons that darken and glow. In their recording the gallery page moved at about 5 to 10 pictures a second while scrolling. Previews loaded and were cropped correctly for the first set. Opening pages, website favorites and the reader were not shown.
+
 - 2026-12-21 — The owner reported that Method 1 worked well with Real-CUGAN SE 2× denoise 1 in the existing Aidoku installation.
 - The custom IPA and Long Strips mode remain untested on the phone. Scrolling, zooming and battery use have no separate device results yet.

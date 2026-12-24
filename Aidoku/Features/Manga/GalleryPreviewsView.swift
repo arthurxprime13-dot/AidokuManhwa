@@ -11,8 +11,9 @@ struct GalleryPreviewsView<Actions: View>: View {
     @State private var refresh = 0
     @State private var batch: FavoriteGallery?
     @State private var membership = FavoriteGallery.Membership.unknown
-    @State private var images: [URL: UIImage] = [:]
-    @State private var failedImages = Set<URL>()
+    @State private var tiles: [Int: UIImage] = [:]
+    @State private var failed = Set<Int>()
+    @State private var loaded: String?
     @State private var issue: String?
     @State private var picking = false
     @State private var saving = false
@@ -21,7 +22,10 @@ struct GalleryPreviewsView<Actions: View>: View {
     @State private var account: String?
     @AppStorage(FavoriteNavigation.domainKey) private var domain = "e-hentai.org"
 
+    private var token: String { "\(domain)-\(key)-\(index)-\(refresh)" }
+
     var body: some View {
+        let _ = ActivityMonitor.redraw("gallery")
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 12) {
                 favoriteButton
@@ -49,12 +53,14 @@ struct GalleryPreviewsView<Actions: View>: View {
             } else if let batch {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 94, maximum: 160), spacing: 8)], spacing: 8) {
                     ForEach(batch.previews) { item in
-                        Button { open(item.id) } label: { tile(item) }
+                        Button { open(item.id) } label: {
+                            GalleryTile(id: item.id, image: tiles[item.id], failed: failed.contains(item.id)).equatable()
+                        }
                             .buttonStyle(.plain)
                             .accessibilityLabel("Open page \(item.id)")
                     }
                 }
-                if !failedImages.isEmpty || batch.previews.contains(where: { $0.url == nil }) {
+                if !failed.isEmpty {
                     Text("Some previews are unavailable. Tap a page number to open it.")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
@@ -67,7 +73,7 @@ struct GalleryPreviewsView<Actions: View>: View {
         }
         .padding(.horizontal, 20)
         .padding(.bottom, 24)
-        .task(id: "\(domain)-\(key)-\(index)-\(refresh)") { await load() }
+        .task(id: token) { await load() }
         .onChange(of: domain) { _ in
             index = 0
             membership = .unknown
@@ -164,35 +170,111 @@ struct GalleryPreviewsView<Actions: View>: View {
 
     private func save(_ slot: Int) async {
         defer { saving = false }
+        let finish = ActivityLog.begin("Gallery · add to website category \(slot + 1)")
         do {
             let site = try FavoriteSite()
             defer { site.close() }
             guard account == site.owner else { throw FavoriteIssue.account }
             membership = try await site.addGallery(key: key, slot: slot)
+            finish("confirmed by the website")
             feedback = "Saved on \(domain)."
             NotificationCenter.default.post(name: .init("refresh-content"), object: nil)
         } catch FavoriteIssue.stale {
+            finish("not sent, already a favorite or unclear")
             feedback = "Couldn’t confirm this is a new favorite. No changes sent. Check the gallery on the website."
             refresh += 1
         } catch {
+            finish("could not be confirmed")
             feedback = "Couldn’t verify the save. Check your website Favorites before retrying."
         }
     }
 
-    private func tile(_ item: FavoriteGallery.Preview) -> some View {
+    private func load() async {
+        // The row can reappear after scrolling or closing the reader. Keep what is already shown.
+        let token = token
+        guard loaded != token else { return }
+        loaded = nil
+        batch = nil
+        tiles = [:]
+        failed = []
+        issue = nil
+        let finish = ActivityLog.begin("Gallery · previews, set \(index + 1)")
+        do {
+            let site = try FavoriteSite(allowPublicGallery: true)
+            defer { site.close() }
+            let page = try await site.gallery(key: key, index: index)
+            try Task.checkCancellation()
+            batch = page
+            if !saving { membership = page.membership }
+            await loadTiles(page.previews)
+            if Task.isCancelled {
+                finish("cancelled")
+            } else {
+                loaded = token
+                finish("\(tiles.count) shown, \(failed.count) failed")
+            }
+        } catch {
+            finish(Task.isCancelled ? "cancelled" : "failed (\((error as? FavoriteIssue).map { "\($0)" } ?? "connection"))")
+            if !Task.isCancelled { issue = "Couldn’t load gallery previews. You can still use the reader or the gallery actions menu." }
+        }
+    }
+
+    private func loadTiles(_ previews: [FavoriteGallery.Preview]) async {
+        failed = Set(previews.filter { $0.url == nil }.map(\.id))
+        // Fetch each sheet once, even when it contains many thumbnails.
+        let sheets = Dictionary(grouping: previews.filter { $0.url != nil }, by: { $0.url! })
+        await withTaskGroup(of: (items: [FavoriteGallery.Preview], tiles: [Int: UIImage], message: String).self) { group in
+            for (url, items) in sheets {
+                guard !Task.isCancelled else { return }
+                let request = await source.getModifiedImageRequest(url: url, context: nil)
+                guard request.url == url else {
+                    failed.formUnion(items.map(\.id))
+                    continue
+                }
+                group.addTask {
+                    let result = if items.contains(where: { $0.crop != nil }) {
+                        await FavoriteImageProbe.previewSheet(request)
+                    } else {
+                        await FavoriteImageProbe.thumbnail(request)
+                    }
+                    guard let image = result.image else { return (items, [:], result.message) }
+                    return (items, GallerySheet.cut(image, for: items), result.message)
+                }
+            }
+            for await result in group {
+                guard !Task.isCancelled else { return }
+                tiles.merge(result.tiles) { $1 }
+                failed.formUnion(result.items.map(\.id).filter { result.tiles[$0] == nil })
+                ActivityLog.note("Gallery · image for \(result.items.count) pages · \(result.message)")
+            }
+        }
+    }
+}
+
+private struct GalleryTile: View, Equatable {
+    let id: Int
+    let image: UIImage?
+    let failed: Bool
+
+    nonisolated static func == (left: Self, right: Self) -> Bool {
+        left.id == right.id && left.image === right.image && left.failed == right.failed
+    }
+
+    var body: some View {
+        let _ = ActivityMonitor.redraw("tiles")
         Color(uiColor: .secondarySystemBackground)
             .aspectRatio(0.72, contentMode: .fit)
             .overlay {
-                if let url = item.url, let image = images[url] {
-                    Image(uiImage: cropped(image, region: item.crop)).resizable().scaledToFit()
-                } else if let url = item.url, !failedImages.contains(url) {
-                    ProgressView()
-                } else {
+                if let image {
+                    Image(uiImage: image).resizable().scaledToFit()
+                } else if failed {
                     Image(systemName: "photo").foregroundStyle(.secondary)
+                } else {
+                    ProgressView()
                 }
             }
             .overlay(alignment: .bottomLeading) {
-                Text(String(item.id))
+                Text(String(id))
                     .font(.caption2.monospacedDigit().weight(.semibold))
                     .foregroundStyle(.white)
                     .padding(.horizontal, 6).padding(.vertical, 3)
@@ -201,53 +283,35 @@ struct GalleryPreviewsView<Actions: View>: View {
             }
             .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
     }
+}
 
-    private func cropped(_ image: UIImage, region: CGRect?) -> UIImage {
-        guard let region, let cg = image.cgImage, let result = cg.cropping(to: region) else { return image }
-        return UIImage(cgImage: result)
+// Not part of a view, so it never runs on the main thread.
+private enum GallerySheet {
+    /// Unpacks the shared sheet once, away from the interface, and draws a small image for each page.
+    /// Cropping while drawing made iOS unpack the whole sheet again for every thumbnail.
+    static func cut(_ sheet: CGImage, for items: [FavoriteGallery.Preview]) -> [Int: UIImage] {
+        guard let raster = unpacked(sheet) else { return [:] }
+        var result: [Int: UIImage] = [:]
+        for item in items {
+            guard let part = item.crop.map({ raster.cropping(to: $0) }) ?? raster else { continue }
+            let scale = min(1, 640 / CGFloat(max(part.width, part.height)))
+            let size = CGSize(width: max(1, CGFloat(part.width) * scale), height: max(1, CGFloat(part.height) * scale))
+            let format = UIGraphicsImageRendererFormat()
+            format.scale = 1
+            format.opaque = true
+            result[item.id] = UIGraphicsImageRenderer(size: size, format: format).image { _ in
+                UIImage(cgImage: part).draw(in: CGRect(origin: .zero, size: size))
+            }
+        }
+        return result
     }
 
-    private func load() async {
-        batch = nil
-        images = [:]
-        failedImages = []
-        issue = nil
-        do {
-            let site = try FavoriteSite(allowPublicGallery: true)
-            defer { site.close() }
-            let page = try await site.gallery(key: key, index: index)
-            try Task.checkCancellation()
-            batch = page
-            if !saving { membership = page.membership }
-            // Fetch each sheet once, even when it contains many thumbnails.
-            var seen = Set<URL>()
-            let urls = page.previews.compactMap(\.url).filter { seen.insert($0).inserted }
-            await withTaskGroup(of: (URL, FavoriteImageProbe.Result).self) { group in
-                for url in urls {
-                    guard !Task.isCancelled else { return }
-                    let request = await source.getModifiedImageRequest(url: url, context: nil)
-                    guard request.url == url else { failedImages.insert(url); continue }
-                    let sheet = page.previews.contains { $0.url == url && $0.crop != nil }
-                    group.addTask {
-                        let result = if sheet {
-                            await FavoriteImageProbe.previewSheet(request)
-                        } else {
-                            await FavoriteImageProbe.thumbnail(request)
-                        }
-                        return (url, result)
-                    }
-                }
-                for await (url, result) in group {
-                    guard !Task.isCancelled else { return }
-                    if let image = result.image {
-                        images[url] = UIImage(cgImage: image)
-                    } else {
-                        failedImages.insert(url)
-                    }
-                }
-            }
-        } catch {
-            if !Task.isCancelled { issue = "Couldn’t load gallery previews. You can still use the reader or the gallery actions menu." }
-        }
+    private static func unpacked(_ image: CGImage) -> CGImage? {
+        guard let context = CGContext(
+            data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipFirst.rawValue
+        ) else { return nil }
+        context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        return context.makeImage()
     }
 }

@@ -64,6 +64,8 @@ class ReaderPagedViewModel {
         )
         let language = chapter.language ?? source?.languages.first
         let isDownloaded = DownloadManager.shared.isChapterDownloaded(chapter: identifier)
+        let finish = ActivityLog.begin("Reader · page list (\(isDownloaded ? "downloaded" : "online"))")
+        defer { finish("finished") }
         if isDownloaded {
             return await DownloadManager.shared.getDownloadedPages(for: identifier)
                 .map {

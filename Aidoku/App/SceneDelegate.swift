@@ -19,7 +19,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions) {
         if let windowScene = scene as? UIWindowScene {
-            let window = UIWindow(windowScene: windowScene)
+            let window = ActivityWindow(windowScene: windowScene)
             window.rootViewController = TabBarController()
             window.tintColor = .systemPink
 
@@ -35,6 +35,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
             self.window = window
             window.makeKeyAndVisible()
+            ActivityMonitor.shared.apply()
 
             let incognitoBannerView = IncognitoBannerView()
             self.incognitoBannerView = incognitoBannerView

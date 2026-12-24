@@ -97,7 +97,9 @@ final class StripOverlay {
         guard task == nil, let index = wanted.first(where: { layers[$0] == nil }) else { return }
         rendering = index
         task = Task { [weak self, source, plan] in
+            let finish = ActivityLog.begin("Upscale · section \(index + 1) of \(plan.count)")
             let result = await StripRenderer.shared.render(source, plan: plan, index: index)
+            finish(result == nil ? "no result" : Task.isCancelled ? "done, no longer needed" : "done")
             guard !Task.isCancelled, let self, let host = self.host else { return }
             self.task = nil
             self.rendering = nil

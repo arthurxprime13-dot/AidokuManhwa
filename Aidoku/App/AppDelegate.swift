@@ -109,6 +109,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         UserDefaults.standard.register(
             defaults: [
                 "History.lockHistoryTab": false,
+                ActivityLog.settingKey: true,
 
                 "Reader.readingMode": "auto",
                 "Reader.skipDuplicateChapters": true,

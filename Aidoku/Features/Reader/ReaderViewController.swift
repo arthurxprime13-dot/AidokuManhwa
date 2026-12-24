@@ -568,6 +568,7 @@ extension ReaderViewController {
             }
         }
 
+        ActivityLog.note("Reader · open at \(forceStartPage.map { "page \($0), from a thumbnail" } ?? "saved position")")
         if let forceStartPage {
             currentPage = forceStartPage
             self.forceStartPage = nil
@@ -1090,6 +1091,9 @@ extension ReaderViewController: @MainActor ReaderHoldingDelegate {
         }
 
         let page = max(1, min(pages.lowerBound, totalPages))
+        if page != currentPage {
+            ActivityLog.note("Reader · page \(page) of \(totalPages)")
+        }
         currentPage = page
         currentPosition = position
         toolbarView.currentPage = page
@@ -1139,6 +1143,7 @@ extension ReaderViewController: @MainActor ReaderHoldingDelegate {
             return
         }
         self.pages = pages
+        ActivityLog.note("Reader · \(pages.count) pages ready in \(reader.map { String(describing: type(of: $0)) } ?? "no reader")")
         toolbarView.totalPages = pages.count
         activityIndicator.stopAnimating()
         if pages.isEmpty {

@@ -27,6 +27,8 @@ struct UpscaleProcessor: ImageProcessing {
         let maxHeight = UserDefaults.standard.integer(forKey: "Reader.upscaleMaxHeight")
         guard cgImage.height < maxHeight else { return image }
 
+        let finish = ActivityLog.begin("Upscale · whole image \(cgImage.width)×\(cgImage.height)")
+        defer { finish("done") }
         return BlockingTask {
             let model: ImageProcessingModel
             do {

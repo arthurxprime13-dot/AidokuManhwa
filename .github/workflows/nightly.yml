@@ -48,6 +48,12 @@ jobs:
           name: Aidoku-RealCUGAN
           path: '*.ipa'
           if-no-files-found: error
+      - name: Keep symbols for reading activity logs
+        uses: actions/upload-artifact@v6
+        with:
+          name: Aidoku-symbols
+          path: build/Aidoku.xcarchive/dSYMs/Aidoku.app.dSYM
+          if-no-files-found: error
   smoke-test:
     runs-on: macos-15
     timeout-minutes: 10

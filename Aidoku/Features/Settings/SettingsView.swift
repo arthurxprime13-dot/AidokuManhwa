@@ -221,6 +221,21 @@ extension SettingsView {
                 }
             case "Logs.display":
                 path.push(LogViewController())
+            case ActivityLog.settingKey:
+                ActivityMonitor.shared.apply()
+            case "Logs.activityClear":
+                ActivityLog.shared.clear()
+                ActivityLog.note("Log cleared")
+            case "Logs.activityShare":
+                Task {
+                    guard
+                        let url = await ActivityLog.shared.export(),
+                        let sourceView = path.rootViewController?.view
+                    else { return }
+                    let vc = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+                    vc.popoverPresentationController?.sourceView = sourceView
+                    path.present(vc)
+                }
 
             case "Advanced.clearTrackedManga":
                 confirmAction(
