@@ -198,6 +198,10 @@ actor BackupManager {
 
     private nonisolated func exportSettings(includeSensitive: Bool, sourceKeys: [String]) -> [String: JSONAnyValue] {
         var allSettings = UserDefaults.standard.dictionaryRepresentation()
+        // Website sessions are device-only, even in backups with sensitive settings.
+        for field in ["ipb_member_id", "ipb_pass_hash", "igneous"] {
+            allSettings.removeValue(forKey: "multi.ehentai.\(field)")
+        }
 
         // filter out potentially sensitive info
         if !includeSensitive {

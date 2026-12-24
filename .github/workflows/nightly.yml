@@ -2,7 +2,7 @@ name: Build Aidoku with Real-CUGAN
 on:
   workflow_dispatch:
   push:
-    branches: [realcugan-reader]
+    branches: [realcugan-reader, ex-favorites]
     paths: ['Aidoku/**', 'ModelAssets/**', '.github/workflows/nightly.yml']
 permissions:
   contents: read

@@ -15,6 +15,7 @@ struct SourceSettingsView: View {
     @State private var settings: [Setting] = []
     @State private var showingClearCacheConfirm = false
     @State private var showingResetAlert = false
+    @State private var showFavoriteSync = false
     @State private var error: Error?
 
     @EnvironmentObject var path: NavigationCoordinator
@@ -37,6 +38,17 @@ struct SourceSettingsView: View {
                 Color(uiColor: .secondarySystemGroupedBackground)
                     .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
             )
+
+            if source.key == FavoriteSite.source {
+                Section {
+                    Button {
+                        showFavoriteSync = true
+                    } label: {
+                        Label("Sync website favorites", systemImage: "arrow.triangle.2.circlepath")
+                    }
+                }
+                .sheet(isPresented: $showFavoriteSync) { FavoriteSyncView() }
+            }
 
             // source settings
             if let error {
