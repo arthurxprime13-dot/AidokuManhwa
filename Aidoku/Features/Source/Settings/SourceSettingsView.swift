@@ -16,6 +16,7 @@ struct SourceSettingsView: View {
     @State private var showingClearCacheConfirm = false
     @State private var showingResetAlert = false
     @State private var showFavoriteSync = false
+    @State private var showSiteDiagnostics = false
     @State private var error: Error?
 
     @EnvironmentObject var path: NavigationCoordinator
@@ -42,11 +43,17 @@ struct SourceSettingsView: View {
             if source.key == FavoriteSite.source {
                 Section {
                     Button {
+                        showSiteDiagnostics = true
+                    } label: {
+                        Label("Diagnostics", systemImage: "stethoscope")
+                    }
+                    Button {
                         showFavoriteSync = true
                     } label: {
                         Label("Sync website favorites", systemImage: "arrow.triangle.2.circlepath")
                     }
                 }
+                .sheet(isPresented: $showSiteDiagnostics) { FavoriteDiagnosticsView(source: source) }
                 .sheet(isPresented: $showFavoriteSync) { FavoriteSyncView() }
             }
 

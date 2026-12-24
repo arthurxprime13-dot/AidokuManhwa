@@ -57,6 +57,8 @@ actor DownloadQueue {
                 title: NSLocalizedString("DOWNLOADING"),
                 subtitle: NSLocalizedString("PROCESSING_QUEUE")
             )
+            // If iOS cannot start this immediately, use the foreground path below.
+            request.strategy = .fail
             do {
                 try await BGTaskScheduler.shared.submit(request: request)
                 return
@@ -275,18 +277,20 @@ extension DownloadQueue {
                 await self.setBackgroundTask(task)
                 await self.initAndResumeTasks()
 
-                // wait until downloads complete
-                while true {
-                    if await self.queue.isEmpty {
-                        break
-                    }
-                }
-
-                await self.setBackgroundTask(nil)
-
-                task.setTaskCompleted(success: true)
+                await self.waitForDownloads(task)
             }
         }
+    }
+
+    @available(iOS 26.0, *)
+    private func waitForDownloads(_ task: BGContinuedProcessingTask) async {
+        // Yield between checks. Expiration can finish this task while a later one runs.
+        while (bgTask as? BGContinuedProcessingTask) === task && !queue.isEmpty {
+            try? await Task.sleep(nanoseconds: 300_000_000)
+        }
+        guard (bgTask as? BGContinuedProcessingTask) === task else { return }
+        setBackgroundTask(nil)
+        task.setTaskCompleted(success: true)
     }
 #endif
 }

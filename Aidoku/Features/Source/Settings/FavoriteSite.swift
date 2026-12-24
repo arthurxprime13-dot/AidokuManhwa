@@ -18,6 +18,64 @@ struct FavoriteSite {
     private let cookie: String
     private let client: URLSession
 
+    // Return only fixed messages. Neither server text nor request details may enter a report.
+    enum Check: String {
+        case connected = "Favorites recognized (HTTP 200)."
+        case signIn = "The site requested sign-in."
+        case redirected = "The site redirected the request."
+        case limited = "Too many requests. Wait before retrying."
+        case denied = "Access refused by the website."
+        case image = "An image was returned instead of Favorites."
+        case verification = "The website requested browser verification."
+        case empty = "The server sent an empty response."
+        case layout = "The page did not contain the expected favorites categories."
+        case server = "Website error."
+        case other = "Unexpected response."
+    }
+
+    static func classify(status: Int, mime: String?, data: Data) -> Check {
+        if status == 429 { return .limited }
+        if (300..<400).contains(status) { return .redirected }
+        if status == 401 { return .signIn }
+        if status == 403 { return .denied }
+        if status >= 500 { return .server }
+        guard status == 200 else { return .other }
+        guard !data.isEmpty else { return .empty }
+        if mime?.lowercased().hasPrefix("image/") == true { return .image }
+        guard let html = String(data: data, encoding: .utf8),
+              let doc = try? SwiftSoup.parse(html) else { return .other }
+        if (try? categories(doc)) != nil { return .connected }
+        if html.contains("cf-chl-") || html.contains("challenge-platform") { return .verification }
+        if html.localizedCaseInsensitiveContains("you must be logged in") ||
+            (try? doc.select("input[type=password]").first()) != nil { return .signIn }
+        return .layout
+    }
+
+    static func networkMessage(_ code: URLError.Code) -> String {
+        switch code {
+        case .timedOut: return "Request timed out."
+        case .cannotFindHost, .dnsLookupFailed: return "DNS could not resolve the website."
+        case .notConnectedToInternet, .dataNotAllowed: return "Network unavailable for Aidoku."
+        case .cannotConnectToHost, .networkConnectionLost: return "Could not maintain a connection."
+        case .secureConnectionFailed, .serverCertificateUntrusted, .serverCertificateHasBadDate,
+             .serverCertificateNotYetValid, .serverCertificateHasUnknownRoot: return "Secure connection failed."
+        default: return "Network request failed."
+        }
+    }
+
+    func checkConnection() async -> (ok: Bool, message: String) {
+        do {
+            let (data, response) = try await fetch("/favorites.php?favcat=all")
+            let check = Self.classify(status: response.statusCode, mime: response.mimeType, data: data)
+            let prefix = check == .connected ? "" : "HTTP \(response.statusCode). "
+            return (check == .connected, prefix + check.rawValue)
+        } catch let error as URLError {
+            return (false, Self.networkMessage(error.code) + " (\(error.code.rawValue))")
+        } catch {
+            return (false, "No HTTP response.")
+        }
+    }
+
     init() throws {
         func setting(_ name: String) -> String {
             UserDefaults.standard.string(forKey: "\(Self.source).\(name)")?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
@@ -28,7 +86,8 @@ struct FavoriteSite {
         let extra = setting("igneous")
         guard ["e-hentai.org", "exhentai.org"].contains(domain), !member.isEmpty,
               member.allSatisfy({ $0.isASCII && $0.isNumber }), !pass.isEmpty,
-              [pass, extra].allSatisfy({ value in
+              [pass, domain == "exhentai.org" ? extra : ""].allSatisfy({ value in
+                  !value.hasPrefix("ipb_pass_hash=") && !value.hasPrefix("igneous=") &&
                   value.utf8.allSatisfy { (33...126).contains($0) && $0 != 59 }
               }) else { throw FavoriteIssue.session }
         origin = "https://\(domain)"
@@ -46,7 +105,7 @@ struct FavoriteSite {
 
     func close() { client.invalidateAndCancel() }
 
-    private func request(_ path: String, post: String? = nil) async throws -> Data {
+    private func fetch(_ path: String, post: String? = nil) async throws -> (Data, HTTPURLResponse) {
         try Task.checkCancellation()
         guard let url = URL(string: origin + path), url.scheme == "https", url.host == URL(string: origin)?.host else {
             throw FavoriteIssue.invalid
@@ -62,7 +121,13 @@ struct FavoriteSite {
             req.setValue(url.absoluteString, forHTTPHeaderField: "Referer")
         }
         let (data, response) = try await client.data(for: req)
-        guard let http = response as? HTTPURLResponse, http.statusCode == 200 else { throw FavoriteIssue.network }
+        guard let http = response as? HTTPURLResponse else { throw FavoriteIssue.network }
+        return (data, http)
+    }
+
+    private func request(_ path: String, post: String? = nil) async throws -> Data {
+        let (data, http) = try await fetch(path, post: post)
+        guard http.statusCode == 200 else { throw FavoriteIssue.network }
         return data
     }
 

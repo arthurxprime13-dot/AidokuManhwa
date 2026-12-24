@@ -1,5 +1,53 @@
 import Foundation
 
+// In-memory status only. No raw error strings, requests, identifiers or titles.
+final class FavoriteDownloadTrace: @unchecked Sendable {
+    static let shared = FavoriteDownloadTrace()
+    enum Stage: String {
+        case pages = "Loading page list"
+        case images = "Downloading images"
+        case finished = "Finished"
+        case failed = "Failed"
+    }
+    enum Failure {
+        case pageList, noPages, unexpectedContent, network, disk
+        case status(Int)
+
+        var message: String {
+            switch self {
+            case .pageList: return "Page list request failed."
+            case .noPages: return "The source returned no pages."
+            case .unexpectedContent: return "Image request returned text."
+            case .network: return "Image connection failed."
+            case .disk: return "File could not be saved."
+            case .status(let code): return "Image request returned HTTP \(code)."
+            }
+        }
+    }
+    private let lock = NSLock()
+    private var stage: Stage?
+    private var failure: Failure?
+    private var changed = Date()
+    func update(_ next: Stage) {
+        lock.lock()
+        defer { lock.unlock() }
+        stage = next
+        changed = Date()
+    }
+    func record(_ error: Failure) {
+        lock.lock()
+        defer { lock.unlock() }
+        failure = error
+    }
+    func summary() -> String {
+        lock.lock()
+        defer { lock.unlock() }
+        let age = max(0, Int(Date().timeIntervalSince(changed)))
+        let text = stage.map { $0.rawValue + " · " + String(age) + "s ago" } ?? "No download started"
+        return text + "\nLast error · " + (failure?.message ?? "None recorded")
+    }
+}
+
 // A slot is a stable website identity. The name may change and is never used as an ID.
 enum FavoriteIssue: String, LocalizedError {
     case session = "Check your account and selected domain in the source settings."

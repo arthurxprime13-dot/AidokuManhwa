@@ -24,6 +24,9 @@ protocol DownloadTaskDelegate: AnyObject, Sendable {
 // performs the actual download operations
 actor DownloadTask: Identifiable {
     let id: String
+    private var trace: FavoriteDownloadTrace? {
+        id == FavoriteSite.source ? FavoriteDownloadTrace.shared : nil
+    }
 
     private let cache: DownloadCache
     private var downloads: [Download]
@@ -232,10 +235,18 @@ extension DownloadTask {
 
         if pages.isEmpty {
             let language = download.chapter.language ?? source.languages.first
-            pages = ((try? await source.getPageList(
+            trace?.update(.pages)
+            let list = try? await source.getPageList(
                 manga: download.manga,
                 chapter: download.chapter
-            )) ?? []).map {
+            )
+            guard running && downloads.first == download else { return }
+            if list?.isEmpty != false {
+                trace?.record(list == nil ? .pageList : .noPages)
+            } else {
+                trace?.update(.images)
+            }
+            pages = (list ?? []).map {
                 $0.toOld(
                     sourceId: source.key,
                     chapterId: download.chapterIdentifier.chapterKey,
@@ -416,6 +427,11 @@ extension DownloadTask {
 
             // response was okay, bail out
             if let result, self.isSuccessResponse(result.1) {
+                if let trace, let mime = result.1.mimeType,
+                   mime.hasPrefix("text/") || mime == "application/json" {
+                    trace.record(.unexpectedContent)
+                    return nil
+                }
                 return result
             }
 
@@ -430,7 +446,8 @@ extension DownloadTask {
             let isRetryable = statusCode.map(self.isRetryableStatus) ?? true
 
             guard isRetryable, attempt < Self.maxPageRetries else {
-                LogManager.logger.error("Failed to download image (\(reason)): \(urlRequest)")
+                if let statusCode { trace?.record(.status(statusCode)) } else { trace?.record(.network) }
+                LogManager.logger.error("Failed to download image (\(reason))")
                 return nil
             }
 
@@ -440,7 +457,7 @@ extension DownloadTask {
             } else {
                 (Self.backoffDelay(forAttempt: attempt), "backoff")
             }
-            LogManager.logger.warn("Image download \(reason), retrying in \(Int(delay))s via \(waitSource): \(urlRequest)")
+            LogManager.logger.warn("Image download \(reason), retrying in \(Int(delay))s via \(waitSource)")
 
             // stop retrying if the download was cancelled
             guard tmpDirectory.exists else { return nil }
@@ -478,6 +495,7 @@ extension DownloadTask {
         let tmpDirectory = cache.tmpDirectory(for: download.chapterIdentifier)
 
         if failedPages == pages.count {
+            trace?.update(.failed)
             // the entire chapter failed to download, skip adding to cache and cancel
             tmpDirectory.removeItem()
             if let downloadIndex = downloads.firstIndex(where: { $0 == download }) {
@@ -487,6 +505,7 @@ extension DownloadTask {
             }
             LogManager.logger.error("Chapter failed to download: \(download.chapter.formattedTitle())")
         } else if failedPages > 0 {
+            trace?.update(.failed)
             LogManager.logger.error(
                 "Chapter downloaded with \(failedPages) failed page\(failedPages == 1 ? "" : "s"): \(download.chapter.formattedTitle())"
             )
@@ -531,7 +550,10 @@ extension DownloadTask {
                 }
 
                 await cache.add(chapter: download.chapterIdentifier)
+                trace?.update(.finished)
             } catch {
+                trace?.record(.disk)
+                trace?.update(.failed)
                 LogManager.logger.error("Error moving temporary download directory (\(tmpDirectory)) to final location: \(error)")
             }
             if let downloadIndex = downloads.firstIndex(where: { $0 == download }) {
