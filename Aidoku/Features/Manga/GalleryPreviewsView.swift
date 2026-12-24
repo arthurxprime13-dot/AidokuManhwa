@@ -1,9 +1,11 @@
 import SwiftUI
 import AidokuRunner
 
-struct GalleryPreviewsView<Actions: View>: View {
+struct GalleryPreviewsView<Actions: View>: View, Equatable {
     let source: AidokuRunner.Source
     let key: String
+    /// Everything the actions menu depends on. Anything else must not rebuild it while it's open.
+    let actionsState: String
     let open: (Int) -> Void
     @ViewBuilder let actions: () -> Actions
 
@@ -20,7 +22,12 @@ struct GalleryPreviewsView<Actions: View>: View {
     @State private var feedback: String?
     @State private var categories: [String] = []
     @State private var account: String?
-    @AppStorage(FavoriteNavigation.domainKey) private var domain = "e-hentai.org"
+    // Not AppStorage: this key contains dots, which makes SwiftUI redraw on every saved setting.
+    @State private var domain = FavoriteNavigation.domain
+
+    nonisolated static func == (left: Self, right: Self) -> Bool {
+        left.key == right.key && left.actionsState == right.actionsState && left.source === right.source
+    }
 
     private var token: String { "\(domain)-\(key)-\(index)-\(refresh)" }
 
@@ -29,12 +36,7 @@ struct GalleryPreviewsView<Actions: View>: View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 12) {
                 favoriteButton
-                Menu(content: actions) {
-                    Image(systemName: "ellipsis.circle")
-                        .font(.title2)
-                        .frame(width: 44, height: 44)
-                }
-                .accessibilityLabel("Gallery actions and downloads")
+                GalleryMenu(state: actionsState, actions: actions).equatable()
             }
             if let feedback {
                 Text(feedback).font(.footnote).foregroundStyle(.secondary)
@@ -74,6 +76,10 @@ struct GalleryPreviewsView<Actions: View>: View {
         .padding(.horizontal, 20)
         .padding(.bottom, 24)
         .task(id: token) { await load() }
+        .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification).receive(on: DispatchQueue.main)) { _ in
+            let selected = FavoriteNavigation.domain
+            if domain != selected { domain = selected }
+        }
         .onChange(of: domain) { _ in
             index = 0
             membership = .unknown
@@ -248,6 +254,24 @@ struct GalleryPreviewsView<Actions: View>: View {
                 ActivityLog.note("Gallery · image for \(result.items.count) pages · \(result.message)")
             }
         }
+    }
+}
+
+/// Rebuilding an open menu makes its items fade out and in, so only a real change may do it.
+private struct GalleryMenu<Actions: View>: View, Equatable {
+    let state: String
+    @ViewBuilder let actions: () -> Actions
+
+    nonisolated static func == (left: Self, right: Self) -> Bool { left.state == right.state }
+
+    var body: some View {
+        let _ = ActivityMonitor.redraw("menu")
+        Menu(content: actions) {
+            Image(systemName: "ellipsis.circle")
+                .font(.title2)
+                .frame(width: 44, height: 44)
+        }
+        .accessibilityLabel("Gallery actions and downloads")
     }
 }
 

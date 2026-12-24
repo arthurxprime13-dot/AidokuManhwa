@@ -10,7 +10,7 @@ import AidokuRunner
 
 struct SourceTableCell: View {
     let source: AidokuRunner.Source
-    @AppStorage(FavoriteNavigation.domainKey) private var domain = "e-hentai.org"
+    @State private var domain = FavoriteNavigation.domain
 
     var body: some View {
         HStack(spacing: 12) {
@@ -48,5 +48,9 @@ struct SourceTableCell: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
+        .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification).receive(on: DispatchQueue.main)) { _ in
+            let selected = FavoriteNavigation.domain
+            if domain != selected { domain = selected }
+        }
     }
 }

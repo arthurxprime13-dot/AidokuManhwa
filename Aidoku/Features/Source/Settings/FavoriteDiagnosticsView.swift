@@ -201,13 +201,14 @@ struct FavoriteDiagnosticsView: View {
             }
             let listTime = duration()
             reader = prefix + "Resolving the first of \(pages.count) pages…"
-            let request = try await source.getImageRequest(url: url.absoluteString, context: context)
+            let prepared = try await source.getImageRequest(url: url.absoluteString, context: context)
+            let (request, original) = await OriginalImages.resolve(prepared)
             if request.url == url && (url.path.hasPrefix("/s/") || url.path.hasPrefix("/mpv/")) {
                 reader = prefix + "Viewer returned no direct image link · " + duration()
                 return
             }
             let result = await FavoriteImageProbe.run(request)
-            reader = prefix + "\(pages.count) pages in \(listTime) · " + result
+            reader = prefix + "\(pages.count) pages in \(listTime) · \(original ? "original" : "standard") · " + result
         } catch let error as AidokuRunner.SourceError {
             let message: String
             switch error {

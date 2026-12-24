@@ -91,6 +91,15 @@ extension AidokuRunner.Source {
     }
 
     func getModifiedImageRequest(url: URL, context: PageContext?) async -> URLRequest {
+        if key == FavoriteSite.source, let context {
+            return await OriginalImages.shared.request(for: url) { [self] in
+                await preparedImageRequest(url: url, context: context)
+            }
+        }
+        return await preparedImageRequest(url: url, context: context)
+    }
+
+    private func preparedImageRequest(url: URL, context: PageContext?) async -> URLRequest {
         var result: URLRequest
         do {
             result = try await getImageRequest(url: url.absoluteString, context: context)

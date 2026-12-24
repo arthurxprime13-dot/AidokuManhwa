@@ -20,3 +20,21 @@ enum FavoriteNavigation {
         return ([all] + slots).map { $0 + shift }
     }
 }
+
+/// Decides where an original's link leads. The gallery hosts are the only ones that may see the session.
+enum OriginalLink {
+    static let hosts: Set<String> = ["exhentai.org", "e-hentai.org"]
+
+    static func isGallery(_ url: URL?) -> Bool {
+        url?.scheme == "https" && url?.user == nil && url?.port == nil && hosts.contains(url?.host?.lowercased() ?? "")
+    }
+
+    /// The image server's address, or nil when the site didn't hand out the original.
+    static func target(status: Int, location: String?, from url: URL?) -> URL? {
+        guard (300..<400).contains(status), let location,
+              let target = URL(string: location, relativeTo: url)?.absoluteURL,
+              target.scheme == "https", target.user == nil, target.password == nil,
+              let host = target.host?.lowercased(), !host.isEmpty, !hosts.contains(host) else { return nil }
+        return target
+    }
+}

@@ -25,6 +25,7 @@ final class ActivityMonitor: NSObject {
     private var late = 0
     private var worst: CFTimeInterval = 0
     private var redraws: [String: Int] = [:]
+    private var tracedWrites = 0
 
     /// Start or stop to match the setting.
     func apply() {
@@ -128,6 +129,20 @@ final class ActivityMonitor: NSObject {
                     if name == UIApplication.willResignActiveNotification { self?.watchdog?.pause() }
                     ActivityLog.note("\(text) · \(Self.memory()) MB")
                     ActivityLog.shared.flush()
+                }
+            }
+        }
+        // Saved settings can redraw views. Count them, and show what saved the first few.
+        center.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: nil) { [weak self] _ in
+            guard ActivityLog.shared.isOn else { return }
+            let stack = Thread.callStackReturnAddresses.map(\.uintValue)
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    Self.redraw("(settings saved)")
+                    guard self.tracedWrites < 12 else { return }
+                    self.tracedWrites += 1
+                    ActivityLog.shared.write("Setting saved by \(StallWatchdog.describe(stack))")
                 }
             }
         }

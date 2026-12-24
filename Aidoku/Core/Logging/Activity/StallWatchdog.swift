@@ -83,7 +83,7 @@ final class StallWatchdog: @unchecked Sendable {
         var lines = ["STALL \(length)"]
         var seen = Set<String>()
         for stack in stacks {
-            let text = describe(stack)
+            let text = Self.describe(stack)
             if !text.isEmpty && seen.insert(text).inserted {
                 lines.append("    running: \(text)")
             }
@@ -93,7 +93,7 @@ final class StallWatchdog: @unchecked Sendable {
     }
 
     // The deepest calls first, then only Aidoku's own calls. Offsets are resolved with the build's dSYM.
-    private func describe(_ stack: [UInt]) -> String {
+    static func describe(_ stack: [UInt]) -> String {
         var parts: [String] = []
         for (index, address) in stack.enumerated() {
             var info = Dl_info()
@@ -106,9 +106,11 @@ final class StallWatchdog: @unchecked Sendable {
             let offset = String(address - UInt(bitPattern: base), radix: 16)
             if image == "Aidoku" {
                 parts.append("Aidoku+0x\(offset)")
-            } else if index < 14 {
-                let symbol = info.dli_sname.map { String(cString: $0).prefix(120) } ?? "0x\(offset)"
-                parts.append("\(image):\(symbol)")
+            } else if index < 24 {
+                // iOS hides most of its own names. Show each library once instead of repeating it.
+                let symbol = info.dli_sname.map { String(cString: $0) } ?? "<redacted>"
+                let part = symbol == "<redacted>" ? image : "\(image):\(symbol.prefix(120))"
+                if parts.last != part { parts.append(part) }
             }
         }
         return parts.joined(separator: " < ")

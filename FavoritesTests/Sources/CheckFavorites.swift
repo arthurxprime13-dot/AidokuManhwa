@@ -15,6 +15,18 @@ struct CheckFavorites {
         precondition(FavoriteNavigation.menuOffsets(key: gallery, ids: ["favorites"], home: true).isEmpty)
         precondition(FavoriteNavigation.menuOffsets(key: gallery, ids: ["latest", "favorites_9", "favorites"], home: true) == [3, 2])
         print("PASS gallery domain names and favorites menu offsets")
+        let link = URL(string: "https://exhentai.org/fullimg/12/1/key/a.jpg")
+        let server = "https://node.hath.network:8443/om/a.jpg?x=1"
+        precondition(OriginalLink.isGallery(link) && !OriginalLink.isGallery(URL(string: server)))
+        precondition(!OriginalLink.isGallery(URL(string: "https://exhentai.org.example.invalid/fullimg")))
+        precondition(!OriginalLink.isGallery(URL(string: "http://exhentai.org/fullimg")))
+        precondition(OriginalLink.target(status: 302, location: server, from: link)?.absoluteString == server)
+        for (status, location) in [(200, server), (302, "/bounce_login.php"), (302, "https://e-hentai.org/home.php"),
+                                   (302, "http://node.hath.network/a.jpg"), (302, "https://me:pw@node.hath.network/a.jpg")] {
+            precondition(OriginalLink.target(status: status, location: location, from: link) == nil)
+        }
+        precondition(OriginalLink.target(status: 302, location: nil, from: link) == nil)
+        print("PASS original image links leave the gallery host without the session")
         let origin = "https://exhentai.org"
         let key = "12/ab12"
         let galleryHTML = """

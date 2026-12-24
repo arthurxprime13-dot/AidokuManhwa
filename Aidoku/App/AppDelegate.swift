@@ -110,6 +110,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
             defaults: [
                 "History.lockHistoryTab": false,
                 ActivityLog.settingKey: true,
+                OriginalImages.supportKey: "1",
 
                 "Reader.readingMode": "auto",
                 "Reader.skipDuplicateChapters": true,

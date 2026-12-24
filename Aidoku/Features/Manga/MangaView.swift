@@ -344,13 +344,17 @@ extension MangaView {
 
     func galleryView(source: AidokuRunner.Source, chapter: AidokuRunner.Chapter) -> some View {
         let status = viewModel.downloadStatus[chapter.key, default: .none]
-        return GalleryPreviewsView(source: source, key: viewModel.manga.key, open: { page in
+        let history = viewModel.readingHistory[chapter.key]?.page
+        let state = "\(status) \(history.map { $0 == -1 ? "read" : "started" } ?? "unread") \(chapter.url != nil)"
+        ActivityMonitor.redraw("gallery row")
+        return GalleryPreviewsView(source: source, key: viewModel.manga.key, actionsState: state, open: { page in
             ActivityLog.note("Gallery · open page \(page)")
             galleryPage = page
             openChapter = chapter
         }) {
             contextMenu(chapter: chapter, downloadStatus: status, index: 0, last: true, secondSection: false)
         }
+        .equatable()
         .id(chapter.key)
         .listRowInsets(.zero)
         .listRowBackground(Color.clear)
