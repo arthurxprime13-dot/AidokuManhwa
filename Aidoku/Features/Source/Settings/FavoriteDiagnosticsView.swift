@@ -9,6 +9,10 @@ struct FavoriteDiagnosticsView: View {
     @State private var site = "Not checked"
     @State private var extensionResult = "Not checked"
     @State private var queue = "Reading queue…"
+    @State private var cover = "Not checked"
+    @State private var reader = "Not checked"
+    @State private var disk = "Not checked"
+    @State private var sample: AidokuRunner.Manga?
 
     private var domain: String {
         switch UserDefaults.standard.string(forKey: "multi.ehentai.domain") {
@@ -46,7 +50,8 @@ struct FavoriteDiagnosticsView: View {
 
     private var report: String {
         (["Aidoku diagnostics · " + domain] + fields +
-            ["Aidoku · " + site, "Source · " + extensionResult, options, queue]).joined(separator: "\n")
+            ["Aidoku · " + site, "Source · " + extensionResult, "Cover · " + cover,
+             "Reader · " + reader, "Saved · " + disk, options, queue]).joined(separator: "\n")
     }
 
     var body: some View {
@@ -65,13 +70,23 @@ struct FavoriteDiagnosticsView: View {
                         if busy {
                             HStack { ProgressView(); Text("Checking…") }
                         } else {
-                            Label("Check connection", systemImage: "network")
+                            Label("Run tests", systemImage: "network")
                         }
                     }.disabled(busy)
                     Text("Aidoku · " + site)
                     Text("Source · " + extensionResult)
+                    Text("Cover · " + cover)
+                    Text("Reader · " + reader)
+                    Button("Test first reader page") {
+                        Task { await checkReader() }
+                    }.disabled(busy || sample == nil)
                 } header: { Text("Connection") } footer: {
-                    Text("Reads the first Favorites page on the selected site. If Aidoku recognizes it, the source tries the same page. Does not apply sync changes.")
+                    Text("Run tests checks Favorites, fetches one cover and inspects the newest local download. The optional reader test requests the first favorite’s page list and one image. It can use your image quota. Neither test syncs favorites.")
+                }
+                Section {
+                    Text(disk)
+                } header: { Text("Saved downloads") } footer: {
+                    Text("Find the chapter under Settings → Downloads → E-Hentai. Hold the chapter and choose Share to export it.")
                 }
                 Section {
                     Text(options)
@@ -115,6 +130,11 @@ struct FavoriteDiagnosticsView: View {
         busy = true
         copied = false
         defer { busy = false }
+        sample = nil
+        reader = "Not checked"
+        cover = "Skipped"
+        disk = "Checking…"
+        disk = await DownloadManager.shared.favoriteDiskCheck()
         extensionResult = "Skipped"
         guard let client = try? FavoriteSite() else {
             site = "Check the saved account fields and domain. Paste only the values and dismiss the keyboard."
@@ -128,10 +148,43 @@ struct FavoriteDiagnosticsView: View {
         extensionResult = "Checking source…"
         do {
             let listing = AidokuRunner.Listing(id: "favorites", name: "Favorites", kind: .default)
-            _ = try await source.getMangaList(listing: listing, page: 1)
-            extensionResult = "Favorites loaded."
+            let result = try await source.getMangaList(listing: listing, page: 1)
+            let covers = result.entries.compactMap { entry -> URL? in
+                guard let raw = entry.cover, let url = URL(string: raw), url.scheme == "https", url.host != nil else { return nil }
+                return url
+            }
+            extensionResult = "First page · \(result.entries.count) galleries · \(covers.count) HTTPS covers"
+            sample = result.entries.first
+            guard let url = covers.first else {
+                cover = sample == nil ? "No galleries returned" : "No usable cover links"
+                return
+            }
+            cover = "Fetching and decoding…"
+            let request = await source.getModifiedImageRequest(url: url, context: nil)
+            cover = await FavoriteImageProbe.run(request)
         } catch {
             extensionResult = "Favorites failed. Open the Favorites listing for details."
+        }
+    }
+
+    @MainActor private func checkReader() async {
+        guard let sample, !busy else { return }
+        busy = true
+        copied = false
+        defer { busy = false }
+        reader = "Fetching page list…"
+        do {
+            let pages = try await source.getPageList(manga: sample, chapter: AidokuRunner.Chapter(key: sample.key))
+            guard let first = pages.first, case let .url(url, context) = first.content else {
+                reader = "No first image URL in \(pages.count) pages."
+                return
+            }
+            reader = "Resolving the first of \(pages.count) pages…"
+            let request = await source.getModifiedImageRequest(url: url, context: context)
+            let result = await FavoriteImageProbe.run(request)
+            reader = "\(pages.count) pages · " + result
+        } catch {
+            reader = "Page list request failed."
         }
     }
 }

@@ -28,9 +28,15 @@ final class FavoriteDownloadTrace: @unchecked Sendable {
     private var stage: Stage?
     private var failure: Failure?
     private var changed = Date()
+    private var startedOn = ""
     func update(_ next: Stage) {
         lock.lock()
         defer { lock.unlock() }
+        if next == .pages {
+            failure = nil
+            startedOn = UserDefaults.standard.string(forKey: "multi.ehentai.domain") == "exhentai.org"
+                ? "exhentai.org" : "e-hentai.org"
+        }
         stage = next
         changed = Date()
     }
@@ -44,7 +50,8 @@ final class FavoriteDownloadTrace: @unchecked Sendable {
         defer { lock.unlock() }
         let age = max(0, Int(Date().timeIntervalSince(changed)))
         let text = stage.map { $0.rawValue + " · " + String(age) + "s ago" } ?? "No download started"
-        return text + "\nLast error · " + (failure?.message ?? "None recorded")
+        let domain = startedOn.isEmpty ? "" : "\nStarted on · " + startedOn
+        return text + domain + "\nLast error · " + (failure?.message ?? "None recorded")
     }
 }
 

@@ -91,6 +91,17 @@ extension AidokuRunner.Source {
         } catch {
             result = .init(url: url)
         }
+        if key == FavoriteSite.source {
+            // The viewer and the resolved image often have different hosts. Never
+            // merge the viewer's cookie jar into a CDN request or duplicate a session.
+            result.httpShouldHandleCookies = false
+            if !["exhentai.org", "e-hentai.org"].contains(result.url?.host?.lowercased() ?? "") ||
+                result.url?.scheme != "https" {
+                result.setValue(nil, forHTTPHeaderField: "Cookie")
+                result.setValue(nil, forHTTPHeaderField: "Authorization")
+            }
+            return result
+        }
         return await Self.modify(url: url, request: result)
     }
 

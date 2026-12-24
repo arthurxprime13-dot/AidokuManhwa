@@ -2,7 +2,7 @@ import Foundation
 import CryptoKit
 import SwiftSoup
 
-private final class FavoriteRedirectPolicy: NSObject, URLSessionTaskDelegate {
+final class FavoriteRedirectPolicy: NSObject, URLSessionTaskDelegate {
     // A login redirect, a challenge, or a changed host is never an empty collection.
     func urlSession(_ session: URLSession, task: URLSessionTask,
                     willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest,

@@ -316,16 +316,10 @@ extension DownloadTask {
                             // download was cancelled, stop processing
                             return
                         }
-                        if let data = result.data, let path = result.targetPath {
-                            do {
-                                try data.write(to: path)
-                            } catch {
-                                LogManager.logger.error("Error writing downloaded image: \(error)")
-                            }
-                        }
+                        let saved = self.saveImage(result)
                         await self.incrementProgress(
                             for: download.chapterIdentifier,
-                            failedPage: result.data == nil ? result.page.pageNumber : nil
+                            failedPage: !saved ? result.page.pageNumber : nil
                         )
                     }
                 }
@@ -338,16 +332,10 @@ extension DownloadTask {
                     // download was cancelled, stop processing
                     return
                 }
-                if let data = result.data, let path = result.targetPath {
-                    do {
-                        try data.write(to: path)
-                    } catch {
-                        LogManager.logger.error("Error writing downloaded image: \(error)")
-                    }
-                }
+                let saved = self.saveImage(result)
                 await self.incrementProgress(
                     for: download.chapterIdentifier,
-                    failedPage: result.data == nil ? page.pageNumber : nil
+                    failedPage: !saved ? page.pageNumber : nil
                 )
             }
         }
@@ -355,6 +343,18 @@ extension DownloadTask {
         // handle completion of the current download
         if networkPages.isEmpty && currentPage == pages.count {
             await handleChapterDownloadFinish(download: download)
+        }
+    }
+
+    private func saveImage(_ result: PageDownloadResult) -> Bool {
+        guard let data = result.data, let path = result.targetPath else { return false }
+        do {
+            try data.write(to: path)
+            return true
+        } catch {
+            trace?.record(.disk)
+            LogManager.logger.error("Could not save a downloaded image")
+            return false
         }
     }
 
@@ -521,6 +521,7 @@ extension DownloadTask {
                 await delegate?.downloadFailed(download: failed)
             }
         } else {
+            var saved = false
             do {
                 // Save chapter metadata after successful download
                 await DownloadManager.shared.saveChapterMetadata(manga: download.manga, chapter: download.chapter, to: tmpDirectory)
@@ -550,6 +551,7 @@ extension DownloadTask {
                 }
 
                 await cache.add(chapter: download.chapterIdentifier)
+                saved = true
                 trace?.update(.finished)
             } catch {
                 trace?.record(.disk)
@@ -557,9 +559,13 @@ extension DownloadTask {
                 LogManager.logger.error("Error moving temporary download directory (\(tmpDirectory)) to final location: \(error)")
             }
             if let downloadIndex = downloads.firstIndex(where: { $0 == download }) {
-                downloads[downloadIndex].status = .finished
-                downloads.remove(at: downloadIndex)
-                await delegate?.downloadFinished(download: download)
+                downloads[downloadIndex].status = saved ? .finished : .failed
+                let completed = downloads.remove(at: downloadIndex)
+                if saved {
+                    await delegate?.downloadFinished(download: completed)
+                } else {
+                    await delegate?.downloadFailed(download: completed)
+                }
             }
         }
         pages = []
