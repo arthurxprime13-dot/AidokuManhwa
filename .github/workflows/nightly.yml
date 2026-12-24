@@ -16,7 +16,7 @@ jobs:
           persist-credentials: false
       - name: Check favorites parser and two-way reconciliation without a live account
         run: |
-          cp Aidoku/Features/Source/Settings/Favorite{Site,Plan,ImageProbe,Navigation}.swift FavoritesTests/Sources/
+          cp Aidoku/Features/Source/Settings/Favorite{Site,Plan,ImageProbe,Navigation,Gallery}.swift FavoritesTests/Sources/
           swift run --package-path FavoritesTests CheckFavorites
   build:
     runs-on: xcode-27

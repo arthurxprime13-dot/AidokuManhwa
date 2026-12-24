@@ -69,8 +69,12 @@ enum FavoriteImageProbe {
         await fetch(prepared, makeThumbnail: true)
     }
 
+    static func previewSheet(_ prepared: URLRequest) async -> Result {
+        await fetch(prepared, makeThumbnail: true, sprite: true)
+    }
+
     // The grid and diagnostics use the same session, request handling and ImageIO decoder.
-    private static func fetch(_ prepared: URLRequest, makeThumbnail: Bool) async -> Result {
+    private static func fetch(_ prepared: URLRequest, makeThumbnail: Bool, sprite: Bool = false) async -> Result {
         guard let url = prepared.url, url.scheme == "https", url.host != nil,
               url.user == nil, url.password == nil, (prepared.httpMethod ?? "GET") == "GET" else {
             return Result(message: "No usable HTTPS image request.", image: nil)
@@ -108,6 +112,17 @@ enum FavoriteImageProbe {
             }
             let label = "\(status) · \(kind) · \(data.count) bytes"
             if makeThumbnail {
+                if sprite {
+                    guard data.count <= 12_000_000,
+                          let src = CGImageSourceCreateWithData(data as CFData, nil),
+                          let info = CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [CFString: Any],
+                          let width = info[kCGImagePropertyPixelWidth] as? Int,
+                          let height = info[kCGImagePropertyPixelHeight] as? Int,
+                          (16...32768).contains(width), (16...32768).contains(height),
+                          width * height <= 8_000_000,
+                          let raster = CGImageSourceCreateImageAtIndex(src, 0, nil) else { return timed("Invalid preview sheet") }
+                    return timed(label, image: raster)
+                }
                 let options: [CFString: Any] = [
                     kCGImageSourceCreateThumbnailFromImageAlways: true,
                     kCGImageSourceCreateThumbnailWithTransform: true,

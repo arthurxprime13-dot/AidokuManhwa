@@ -29,6 +29,7 @@ struct MangaView: View {
     @State private var loadingAlert: UIAlertController?
 
     @State private var openChapter: AidokuRunner.Chapter?
+    @State private var galleryPage: Int?
 
     @StateObject private var refreshController = RefreshController()
 
@@ -73,6 +74,11 @@ struct MangaView: View {
                     .frame(maxWidth: .infinity)
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
+                } else if let source = viewModel.source, source.key == FavoriteSite.source,
+                          editMode == .inactive, viewModel.chapters.count == 1,
+                          let chapter = viewModel.chapters.first, !chapter.locked,
+                          FavoriteItem.identity(viewModel.manga.key) != nil {
+                    galleryView(source: source, chapter: chapter)
                 } else {
                     ForEach(viewModel.chapters.indices, id: \.self) { index in
                         let chapter = viewModel.chapters[index]
@@ -237,7 +243,7 @@ struct MangaView: View {
                     }
                 }
             }
-            .fullScreenCover(item: $openChapter) { chapter in
+            .fullScreenCover(item: $openChapter, onDismiss: { galleryPage = nil }) { chapter in
                 SwiftUIReaderNavigationController(
                     source: viewModel.source,
                     manga: {
@@ -249,7 +255,8 @@ struct MangaView: View {
                         }
                         return mangaWithFilteredChapters
                     }(),
-                    chapter: chapter
+                    chapter: chapter,
+                    startPage: galleryPage
                 )
                 .ignoresSafeArea()
                 .navigationTransitionZoom(sourceID: chapter, in: transitionNamespace)
@@ -322,6 +329,20 @@ extension MangaView {
             .environmentObject(path)
             .frame(minHeight: 0, maxHeight: .infinity, alignment: .topLeading)
         }
+        .listRowInsets(.zero)
+        .listRowBackground(Color.clear)
+        .listRowSeparator(.hidden)
+    }
+
+    func galleryView(source: AidokuRunner.Source, chapter: AidokuRunner.Chapter) -> some View {
+        let status = viewModel.downloadStatus[chapter.key, default: .none]
+        return GalleryPreviewsView(source: source, key: viewModel.manga.key, open: { page in
+            galleryPage = page
+            openChapter = chapter
+        }) {
+            contextMenu(chapter: chapter, downloadStatus: status, index: 0, last: true, secondSection: false)
+        }
+        .id(chapter.key)
         .listRowInsets(.zero)
         .listRowBackground(Color.clear)
         .listRowSeparator(.hidden)

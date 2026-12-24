@@ -76,7 +76,7 @@ struct FavoriteSite {
         }
     }
 
-    init() throws {
+    init(allowPublicGallery: Bool = false) throws {
         func setting(_ name: String) -> String {
             UserDefaults.standard.string(forKey: "\(Self.source).\(name)")?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         }
@@ -84,15 +84,16 @@ struct FavoriteSite {
         let member = setting("ipb_member_id")
         let pass = setting("ipb_pass_hash")
         let extra = setting("igneous")
-        guard ["e-hentai.org", "exhentai.org"].contains(domain), !member.isEmpty,
-              member.allSatisfy({ $0.isASCII && $0.isNumber }), !pass.isEmpty,
+        let guest = allowPublicGallery && domain == "e-hentai.org" && member.isEmpty && pass.isEmpty
+        guard ["e-hentai.org", "exhentai.org"].contains(domain), guest || (!member.isEmpty && !pass.isEmpty),
+              member.allSatisfy({ $0.isASCII && $0.isNumber }),
               [pass, domain == "exhentai.org" ? extra : ""].allSatisfy({ value in
                   !value.hasPrefix("ipb_pass_hash=") && !value.hasPrefix("igneous=") &&
                   value.utf8.allSatisfy { (33...126).contains($0) && $0 != 59 }
               }) else { throw FavoriteIssue.session }
         origin = "https://\(domain)"
         owner = Data(SHA256.hash(data: Data("\(domain)/\(member)".utf8))).base64EncodedString()
-        cookie = "nw=1; ipb_member_id=\(member); ipb_pass_hash=\(pass)" +
+        cookie = guest ? "nw=1" : "nw=1; ipb_member_id=\(member); ipb_pass_hash=\(pass)" +
             (extra.isEmpty || domain != "exhentai.org" ? "" : "; igneous=\(extra)")
         let config = URLSessionConfiguration.ephemeral
         config.httpShouldSetCookies = false
@@ -186,6 +187,29 @@ struct FavoriteSite {
         let data = try await request(path)
         guard let html = String(data: data, encoding: .utf8) else { throw FavoriteIssue.session }
         return try SwiftSoup.parse(html)
+    }
+
+    func gallery(key: String, index: Int) async throws -> FavoriteGallery {
+        guard let id = FavoriteItem.identity(key), (0...500).contains(index) else { throw FavoriteIssue.invalid }
+        let doc = try await page("/g/\(id)/" + (index == 0 ? "" : "?p=\(index)"))
+        return try FavoriteGallery.parse(doc, origin: origin, id: id, index: index)
+    }
+
+    func galleryCategories() async throws -> [String] {
+        let doc = try await page("/favorites.php?favcat=all")
+        return try Self.categories(doc).names
+    }
+
+    func addGallery(key: String, slot: Int) async throws -> FavoriteGallery.Membership {
+        guard let id = FavoriteItem.identity(key), (0..<10).contains(slot) else { throw FavoriteIssue.invalid }
+        // A new-favorite POST would replace a pre-existing note. Recheck before submitting.
+        let current = try await gallery(key: key, index: 0)
+        guard current.membership == .absent else { throw FavoriteIssue.stale }
+        let item = FavoriteItem(key: key, title: "", slot: slot, cover: nil)
+        try await write(.init(id: id, item: item, old: nil, target: slot, toSite: true, conflict: false))
+        let updated = try await gallery(key: key, index: 0)
+        guard case .saved = updated.membership else { throw FavoriteIssue.save }
+        return updated.membership
     }
 
     func read() async throws -> FavoriteSnapshot {

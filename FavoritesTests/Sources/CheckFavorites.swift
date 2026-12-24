@@ -17,6 +17,23 @@ struct CheckFavorites {
         print("PASS gallery domain names and favorites menu offsets")
         let origin = "https://exhentai.org"
         let key = "12/ab12"
+        let galleryHTML = """
+        <div id="fav"><a id="favoritelink">Add to Favorites</a></div>
+        <div id="gdt"><a href="/s/abcd/12-21"><div style="width:100px;height:145px;background:transparent url(https://ehgt.org/t/a.webp) -200px 0 no-repeat"></div></a>
+        <a href="/s/ab45/12-22"><img data-src="//s.exhentai.org/t/b.jpg"></a>
+        <a href="/s/ab46/12-23"><img src="https://s.exhentai.org.example.invalid/no"></a>
+        <a href="/s/ab45/12-22"></a><a href="/s/ab45/13-23"></a></div>
+        <a href="?p=2">Next</a>
+        """
+        let batch = try FavoriteGallery.parse(SwiftSoup.parse(galleryHTML), origin: origin, id: key, index: 1)
+        precondition(batch.previews.map(\.id) == [21, 22, 23] && batch.next == 2)
+        precondition(batch.previews[0].crop == CGRect(x: 200, y: 0, width: 100, height: 145))
+        precondition(batch.previews[1].url?.host == "s.exhentai.org" && batch.previews[2].url == nil)
+        precondition(batch.membership == .absent)
+        let savedHTML = galleryHTML.replacingOccurrences(of: "Add to Favorites", with: "Reading")
+        let saved = try FavoriteGallery.parse(SwiftSoup.parse(savedHTML), origin: origin, id: key, index: 1)
+        precondition(saved.membership == .saved("Reading"))
+        print("PASS gallery pages, thumbnail sheets, safe hosts, category state and pagination")
         let address = "\(origin)/g/\(key)/"
         precondition(FavoriteItem.identity(address) == key)
         precondition(FavoriteItem.identity("https://e-hentai.org/g/12/ab12/?p=1") == key)

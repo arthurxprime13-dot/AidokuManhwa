@@ -214,12 +214,12 @@ struct MangaDetailsHeaderView: View {
             .foregroundStyle(.white)
             .background(Color.accentColor)
             .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-            .padding(.bottom, 20)
+            .padding(.bottom, isGallery ? 8 : 20)
             .padding(.horizontal, 20)
             .allowsHitTesting(!readButtonDisabled)
 
             // hide the chapter list header if there are no chapters and the other downloads header is shown
-            if !(manga.chapters ?? chapters).isEmpty || !hasOtherDownloads {
+            if !isGallery && (!(manga.chapters ?? chapters).isEmpty || !hasOtherDownloads) {
                 ChapterListHeaderView(
                     allChapters: manga.chapters,
                     filteredChapters: manga.chapters != nil ? chapters : (initialDataLoaded ? [] : nil),
@@ -236,7 +236,7 @@ struct MangaDetailsHeaderView: View {
             }
 
             // separator
-            if !chapters.isEmpty {
+            if !chapters.isEmpty && !isGallery {
                 ListDivider()
             }
         }
@@ -247,6 +247,9 @@ struct MangaDetailsHeaderView: View {
         .padding(.top, 10)
         .onChange(of: manga) { _ in
             animationTrigger.toggle()
+        }
+        .onChange(of: isGallery) { _ in
+            updateReadButtonText()
         }
         .onChange(of: nextChapter) { _ in
             updateReadButtonText()
@@ -443,6 +446,11 @@ struct MangaDetailsHeaderView: View {
         }
     }
 
+    private var isGallery: Bool {
+        source?.key == FavoriteSite.source && chapters.count == 1 && chapters.first?.locked == false
+            && FavoriteItem.identity(manga.key) != nil
+    }
+
     func updateReadButtonText() {
         var title = ""
         if allChaptersLocked {
@@ -460,6 +468,11 @@ struct MangaDetailsHeaderView: View {
                     title = NSLocalizedString("START_READING")
                 } else {
                     title = NSLocalizedString("CONTINUE_READING")
+                }
+                if isGallery {
+                    readButtonText = title
+                    readButtonDisabled = false
+                    return
                 }
                 switch chapterTitleDisplayMode {
                     case .volume:
