@@ -22,6 +22,7 @@ struct SourceImageView: View {
     var animation: Animation? = .default
 
     @State private var imageRequest: ImageRequest?
+    @State private var thumbnail: UIImage?
 
     private var processors: [ImageProcessing] {
         var processors: [ImageProcessing] = []
@@ -35,6 +36,22 @@ struct SourceImageView: View {
     }
 
     var body: some View {
+        if let source, let url = URL(string: imageUrl), FavoriteCoverLoader.handles(url, source: source) {
+            (thumbnail.map { Image(uiImage: $0) } ?? Image(placeholder))
+                .resizable()
+                .aspectRatio(contentMode: contentMode)
+                .frame(width: width, height: height)
+                .task(id: imageUrl) {
+                    thumbnail = nil
+                    let image = await FavoriteCoverLoader.shared.load(url, source: source)
+                    if !Task.isCancelled { thumbnail = image }
+                }
+        } else {
+            standardImage
+        }
+    }
+
+    private var standardImage: some View {
         LazyImage(
             request: imageRequest,
             transaction: .init(animation: animation)

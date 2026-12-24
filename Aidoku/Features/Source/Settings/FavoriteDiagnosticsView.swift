@@ -12,7 +12,9 @@ struct FavoriteDiagnosticsView: View {
     @State private var cover = "Not checked"
     @State private var reader = "Not checked"
     @State private var disk = "Not checked"
-    @State private var sample: AidokuRunner.Manga?
+    @State private var samples: [AidokuRunner.Manga] = []
+    @State private var sampleIndex = 0
+    @State private var grid = "No grid activity"
 
     private var domain: String {
         switch UserDefaults.standard.string(forKey: "multi.ehentai.domain") {
@@ -50,7 +52,7 @@ struct FavoriteDiagnosticsView: View {
 
     private var report: String {
         (["Aidoku diagnostics · " + domain] + fields +
-            ["Aidoku · " + site, "Source · " + extensionResult, "Cover · " + cover,
+            ["Aidoku · " + site, "Source · " + extensionResult, "Cover · " + cover, "Ex grid · " + grid,
              "Reader · " + reader, "Saved · " + disk, options, queue]).joined(separator: "\n")
     }
 
@@ -76,12 +78,22 @@ struct FavoriteDiagnosticsView: View {
                     Text("Aidoku · " + site)
                     Text("Source · " + extensionResult)
                     Text("Cover · " + cover)
+                    Text("Ex grid · " + grid)
+                    if samples.count > 1 {
+                        Picker("Reader sample", selection: $sampleIndex) {
+                            ForEach(samples.indices, id: \.self) { index in
+                                Text("Favorite #\(index + 1)").tag(index)
+                            }
+                        }
+                        .disabled(busy)
+                        .onChange(of: sampleIndex) { _ in reader = "Not checked"; copied = false }
+                    }
                     Text("Reader · " + reader)
                     Button("Test first reader page") {
                         Task { await checkReader() }
-                    }.disabled(busy || sample == nil)
+                    }.disabled(busy || samples.isEmpty)
                 } header: { Text("Connection") } footer: {
-                    Text("Run tests checks Favorites, fetches one cover and inspects the newest local download. The optional reader test requests the first favorite’s page list and one image. It can use your image quota. Neither test syncs favorites.")
+                    Text("The Ex grid counts cover loads in this session. Run tests checks Favorites, one cover and the newest local download. The reader test requests the selected favorite’s page list and first image and can use image quota. Neither test syncs favorites.")
                 }
                 Section {
                     Text(disk)
@@ -115,6 +127,7 @@ struct FavoriteDiagnosticsView: View {
             }
             .task {
                 while !Task.isCancelled {
+                    grid = FavoriteCoverLoader.shared.summary()
                     let all = await DownloadManager.shared.getDownloadQueue()
                     let items = all[FavoriteSite.source] ?? []
                     let summary = items.first.map { " · \($0.progress)/\($0.total) pages" } ?? ""
@@ -130,7 +143,8 @@ struct FavoriteDiagnosticsView: View {
         busy = true
         copied = false
         defer { busy = false }
-        sample = nil
+        samples = []
+        sampleIndex = 0
         reader = "Not checked"
         cover = "Skipped"
         disk = "Checking…"
@@ -154,21 +168,27 @@ struct FavoriteDiagnosticsView: View {
                 return url
             }
             extensionResult = "First page · \(result.entries.count) galleries · \(covers.count) HTTPS covers"
-            sample = result.entries.first
+            samples = Array(result.entries.prefix(3))
             guard let url = covers.first else {
-                cover = sample == nil ? "No galleries returned" : "No usable cover links"
+                cover = samples.isEmpty ? "No galleries returned" : "No usable cover links"
                 return
             }
             cover = "Fetching and decoding…"
             let request = await source.getModifiedImageRequest(url: url, context: nil)
-            cover = await FavoriteImageProbe.run(request)
+            cover = await FavoriteImageProbe.thumbnail(request).message
         } catch {
             extensionResult = "Favorites failed. Open the Favorites listing for details."
         }
     }
 
     @MainActor private func checkReader() async {
-        guard let sample, !busy else { return }
+        guard samples.indices.contains(sampleIndex), !busy else { return }
+        let sample = samples[sampleIndex]
+        let prefix = "Favorite #\(sampleIndex + 1) · "
+        let start = ProcessInfo.processInfo.systemUptime
+        func duration() -> String {
+            String(Int((ProcessInfo.processInfo.systemUptime - start) * 1000)) + " ms"
+        }
         busy = true
         copied = false
         defer { busy = false }
@@ -176,15 +196,31 @@ struct FavoriteDiagnosticsView: View {
         do {
             let pages = try await source.getPageList(manga: sample, chapter: AidokuRunner.Chapter(key: sample.key))
             guard let first = pages.first, case let .url(url, context) = first.content else {
-                reader = "No first image URL in \(pages.count) pages."
+                reader = prefix + "No first image URL in \(pages.count) pages."
                 return
             }
-            reader = "Resolving the first of \(pages.count) pages…"
-            let request = await source.getModifiedImageRequest(url: url, context: context)
+            let listTime = duration()
+            reader = prefix + "Resolving the first of \(pages.count) pages…"
+            let request = try await source.getImageRequest(url: url.absoluteString, context: context)
+            if request.url == url && (url.path.hasPrefix("/s/") || url.path.hasPrefix("/mpv/")) {
+                reader = prefix + "Viewer returned no direct image link · " + duration()
+                return
+            }
             let result = await FavoriteImageProbe.run(request)
-            reader = "\(pages.count) pages · " + result
+            reader = prefix + "\(pages.count) pages in \(listTime) · " + result
+        } catch let error as AidokuRunner.SourceError {
+            let message: String
+            switch error {
+            case .message(let text): message = FavoriteImageProbe.readerIssue(text)
+            case .networkError: message = "Source network error"
+            case .htmlError: message = "Source HTML parsing failed"
+            case .deserializeError: message = "Source response decoding failed"
+            case .missingResult: message = "No result from source"
+            default: message = "Source runtime error"
+            }
+            reader = prefix + message + " · " + duration()
         } catch {
-            reader = "Page list request failed."
+            reader = prefix + "Reader request failed · " + duration()
         }
     }
 }

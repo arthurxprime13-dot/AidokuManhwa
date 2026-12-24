@@ -275,10 +275,20 @@ extension MangaListCell {
 
         self.coverImageView.stopAnimatingGIF()
 
+        let original = identifier
         let source: AidokuRunner.Source? = if let sourceKey = identifier?.sourceKey {
             await SourceManager.shared.source(for: sourceKey)
         } else {
             nil
+        }
+
+        guard original == identifier else { return }
+        if let source, FavoriteCoverLoader.handles(url, source: source) {
+            self.url = url.absoluteString
+            let image = await FavoriteCoverLoader.shared.load(url, source: source)
+            guard !Task.isCancelled, original == identifier, self.url == url.absoluteString else { return }
+            if let image { self.coverImageView.image = image }
+            return
         }
 
         var urlRequest = URLRequest(url: url)
