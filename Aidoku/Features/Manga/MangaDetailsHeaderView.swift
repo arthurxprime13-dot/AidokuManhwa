@@ -214,12 +214,12 @@ struct MangaDetailsHeaderView: View {
             .foregroundStyle(.white)
             .background(Color.accentColor)
             .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-            .padding(.bottom, isGallery ? 8 : 20)
+            .padding(.bottom, 20)
             .padding(.horizontal, 20)
             .allowsHitTesting(!readButtonDisabled)
 
             // hide the chapter list header if there are no chapters and the other downloads header is shown
-            if !isGallery && (!(manga.chapters ?? chapters).isEmpty || !hasOtherDownloads) {
+            if !(manga.chapters ?? chapters).isEmpty || !hasOtherDownloads {
                 ChapterListHeaderView(
                     allChapters: manga.chapters,
                     filteredChapters: manga.chapters != nil ? chapters : (initialDataLoaded ? [] : nil),
@@ -236,7 +236,7 @@ struct MangaDetailsHeaderView: View {
             }
 
             // separator
-            if !chapters.isEmpty && !isGallery {
+            if !chapters.isEmpty {
                 ListDivider()
             }
         }
@@ -247,9 +247,6 @@ struct MangaDetailsHeaderView: View {
         .padding(.top, 10)
         .onChange(of: manga) { _ in
             animationTrigger.toggle()
-        }
-        .onChange(of: isGallery) { _ in
-            updateReadButtonText()
         }
         .onChange(of: nextChapter) { _ in
             updateReadButtonText()
@@ -421,6 +418,14 @@ struct MangaDetailsHeaderView: View {
     }
 
     func toggleBookmarked() async {
+        await Self.toggleLibrary(manga: manga, bookmarked: $bookmarked, path: path)
+    }
+
+    static func toggleLibrary(
+        manga: AidokuRunner.Manga,
+        bookmarked: Binding<Bool>,
+        path: NavigationCoordinator
+    ) async {
         let mangaId = manga.identifier
         let inLibrary = await CoreDataManager.shared.container.performBackgroundTask { context in
             CoreDataManager.shared.hasLibraryManga(
@@ -431,24 +436,19 @@ struct MangaDetailsHeaderView: View {
         if inLibrary {
             // remove from library
             await MangaManager.shared.removeFromLibrary(mangaId: mangaId)
-            bookmarked = false
+            bookmarked.wrappedValue = false
         } else {
             if await MangaManager.shouldAskForCategories() { // open category select view
                 let viewController = UINavigationController(rootViewController: CategorySelectViewController(manga: manga))
                 path.present(viewController)
             } else { // add to library
-                bookmarked = true
+                bookmarked.wrappedValue = true
                 await MangaManager.shared.addToLibrary(
                     manga: manga,
                     chapters: manga.chapters ?? []
                 )
             }
         }
-    }
-
-    private var isGallery: Bool {
-        source?.key == FavoriteSite.source && chapters.count == 1 && chapters.first?.locked == false
-            && FavoriteItem.identity(manga.key) != nil
     }
 
     func updateReadButtonText() {
@@ -468,11 +468,6 @@ struct MangaDetailsHeaderView: View {
                     title = NSLocalizedString("START_READING")
                 } else {
                     title = NSLocalizedString("CONTINUE_READING")
-                }
-                if isGallery {
-                    readButtonText = title
-                    readButtonDisabled = false
-                    return
                 }
                 switch chapterTitleDisplayMode {
                     case .volume:

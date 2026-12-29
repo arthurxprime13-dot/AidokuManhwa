@@ -11,6 +11,8 @@ import SwiftUI
 
 class MangaCollectionViewController: BaseCollectionViewController {
     var usesListLayout = false
+    /// Galleries keep their whole title and details in search and tag results too.
+    var usesGalleryRows = false
 
     lazy var dataSource = makeDataSource()
     lazy var refreshControl = UIRefreshControl()
@@ -21,10 +23,13 @@ class MangaCollectionViewController: BaseCollectionViewController {
 
     struct SkeletonView: View {
         let usesListLayout: Bool
+        let usesGalleryRows: Bool
         let containerWidth: CGFloat
 
         var body: some View {
-            if usesListLayout {
+            if usesGalleryRows {
+                GalleryRow.placeholder
+            } else if usesListLayout {
                 PlaceholderMangaHomeList.mainView(itemCount: 10)
                     .redacted(reason: .placeholder)
                     .shimmering()
@@ -36,7 +41,7 @@ class MangaCollectionViewController: BaseCollectionViewController {
         }
     }
     lazy var skeletonViewController = {
-        let hostingController = UIHostingController(rootView: SkeletonView(usesListLayout: usesListLayout, containerWidth: 0))
+        let hostingController = UIHostingController(rootView: skeletonView(width: 0))
         hostingController.view.backgroundColor = .clear
         hostingController.view.clipsToBounds = false
         return hostingController
@@ -47,7 +52,11 @@ class MangaCollectionViewController: BaseCollectionViewController {
 
         let width = collectionView.bounds.width
         guard skeletonViewController.parent != nil, skeletonViewController.rootView.containerWidth != width else { return }
-        skeletonViewController.rootView = SkeletonView(usesListLayout: usesListLayout, containerWidth: width)
+        skeletonViewController.rootView = skeletonView(width: width)
+    }
+
+    private func skeletonView(width: CGFloat) -> SkeletonView {
+        SkeletonView(usesListLayout: usesListLayout, usesGalleryRows: usesGalleryRows, containerWidth: width)
     }
 
     override func configure() {
@@ -133,7 +142,9 @@ class MangaCollectionViewController: BaseCollectionViewController {
         UICollectionViewCompositionalLayout { sectionIndex, environment in
             switch Section(rawValue: sectionIndex) {
                 case .regular:
-                    if self.usesListLayout {
+                    if self.usesGalleryRows {
+                        return Self.makeGalleryLayoutSection()
+                    } else if self.usesListLayout {
                         return OldMangaCollectionViewController.makeListLayoutSection(environment: environment)
                     } else {
                         return OldMangaCollectionViewController.makeGridLayoutSection(environment: environment)
@@ -142,6 +153,13 @@ class MangaCollectionViewController: BaseCollectionViewController {
                     return nil
             }
         }
+    }
+
+    private static func makeGalleryLayoutSection() -> NSCollectionLayoutSection {
+        let size = NSCollectionLayoutSize(widthDimension: .fractionalWidth(1), heightDimension: .estimated(200))
+        let section = NSCollectionLayoutSection(group: .vertical(layoutSize: size, subitems: [.init(layoutSize: size)]))
+        section.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16)
+        return section
     }
 }
 
@@ -182,13 +200,36 @@ extension MangaCollectionViewController {
         }
     }
 
+    @available(iOS 16.0, *)
+    func makeGalleryCellRegistration() -> UICollectionView.CellRegistration<UICollectionViewCell, AidokuRunner.Manga> {
+        UICollectionView.CellRegistration { [weak self] cell, _, manga in
+            let row = GalleryRow(
+                source: SourceManager.shared.store.source(for: manga.sourceKey),
+                manga: manga,
+                bookmarked: self?.bookmarkedItems.contains(manga.key) ?? false
+            )
+            cell.configurationUpdateHandler = { cell, state in
+                cell.contentConfiguration = UIHostingConfiguration {
+                    row.equatable().opacity(state.isHighlighted ? 0.5 : 1)
+                }
+                .margins(.all, 0)
+            }
+        }
+    }
+
     // MARK: Data Source
     enum Section: Int, CaseIterable {
         case regular
     }
 
     func makeDataSource() -> UICollectionViewDiffableDataSource<Section, AidokuRunner.Manga> {
-        if usesListLayout {
+        if #available(iOS 16.0, *), usesGalleryRows {
+            return UICollectionViewDiffableDataSource(
+                collectionView: collectionView,
+                cellProvider: makeGalleryCellRegistration().cellProvider
+            )
+        }
+        return if usesListLayout {
             UICollectionViewDiffableDataSource(
                 collectionView: collectionView,
                 cellProvider: makeListCellRegistration().cellProvider

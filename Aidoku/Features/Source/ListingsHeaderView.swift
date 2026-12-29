@@ -73,13 +73,13 @@ struct ListingsHeaderView: View {
                 } else {
                     listings.map { $0.name }
                 }
-                let menu = FavoriteNavigation.menuOffsets(
+                let buttons = FavoriteNavigation.buttons(
                     key: source.key, ids: listings.map(\.id), home: source.features.providesHome
                 )
-                let visible = options.indices.filter { !menu.dropFirst().contains($0) }
-                ForEach(visible, id: \.self) { offset in
-                    if offset == menu.first {
-                        favoritesMenu(options: options, offsets: menu)
+                ForEach(buttons, id: \.self) { offsets in
+                    let offset = offsets[0]
+                    if offsets.count > 1 {
+                        listingsMenu(options: options, offsets: offsets)
                     } else {
                         Button {
                             selectedListing = offset
@@ -95,12 +95,17 @@ struct ListingsHeaderView: View {
         .padding(.top, -11)
     }
 
-    private func favoritesMenu(options: [String], offsets: [Int]) -> some View {
-        let slot = offsets.firstIndex(of: selectedListing) ?? 0
-        let title = slot == 0 ? "Favorites" : "Favorites · \(slot)"
+    private func listingsMenu(options: [String], offsets: [Int]) -> some View {
+        let favorites = options[offsets[0]] == "Favorites"
+        let slot = offsets.firstIndex(of: selectedListing)
+        let title = if favorites {
+            slot.map { $0 > 0 ? "Favorites · \($0)" : "Favorites" } ?? "Favorites"
+        } else {
+            slot == nil ? "Top" : options[selectedListing]
+        }
         return Menu {
             ForEach(offsets, id: \.self) { index in
-                let name = index == offsets.first ? "All Favorites" : options[index]
+                let name = favorites && index == offsets.first ? "All Favorites" : options[index]
                 Button {
                     selectedListing = index
                 } label: {

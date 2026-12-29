@@ -1,11 +1,16 @@
 import SwiftUI
 import AidokuRunner
+import SafariServices
 
 struct GalleryPreviewsView<Actions: View>: View, Equatable {
     let source: AidokuRunner.Source
-    let key: String
+    let manga: AidokuRunner.Manga
+    let bookmarked: Bool
+    /// False until the gallery is ready to read.
+    let ready: Bool
     /// Everything the actions menu depends on. Anything else must not rebuild it while it's open.
     let actionsState: String
+    let toggleLibrary: () async -> Void
     let open: (Int) -> Void
     @ViewBuilder let actions: () -> Actions
 
@@ -22,29 +27,43 @@ struct GalleryPreviewsView<Actions: View>: View, Equatable {
     @State private var feedback: String?
     @State private var categories: [String] = []
     @State private var account: String?
+    @State private var confirmingRemoval = false
+    @EnvironmentObject private var path: NavigationCoordinator
     // Not AppStorage: this key contains dots, which makes SwiftUI redraw on every saved setting.
     @State private var domain = FavoriteNavigation.domain
 
     nonisolated static func == (left: Self, right: Self) -> Bool {
-        left.key == right.key && left.actionsState == right.actionsState && left.source === right.source
+        left.manga == right.manga && left.bookmarked == right.bookmarked && left.ready == right.ready
+            && left.actionsState == right.actionsState && left.source === right.source
     }
+
+    private var key: String { manga.key }
 
     private var token: String { "\(domain)-\(key)-\(index)-\(refresh)" }
 
     var body: some View {
         let _ = ActivityMonitor.redraw("gallery")
+        let info = GalleryInfo(description: manga.description, tags: manga.tags ?? [])
         VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 12) {
+            HStack(spacing: 8) {
                 favoriteButton
-                GalleryMenu(state: actionsState, actions: actions).equatable()
+                libraryButton
+                if let url = manga.url {
+                    websiteButton(url)
+                }
+                GalleryMenu(state: actionsState, actions: actions).equatable().disabled(!ready)
             }
-            if let feedback {
-                Text(feedback).font(.footnote).foregroundStyle(.secondary)
+            if let message {
+                Text(message).font(.footnote).foregroundStyle(.secondary)
             }
-            HStack {
-                Text("Gallery").font(.headline)
+            if !info.groups.isEmpty {
+                GalleryTagsView(source: source, groups: info.groups).padding(.vertical, 8)
+            }
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text("Pages").font(.title3.weight(.bold))
                 if let first = batch?.previews.first, let last = batch?.previews.last {
-                    Text("\(first.id)–\(last.id)").font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
+                    Text("\(first.id)–\(last.id)" + (info.pages.map { " of \($0)" } ?? ""))
+                        .font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
                 }
                 Spacer()
                 navigation
@@ -53,12 +72,13 @@ struct GalleryPreviewsView<Actions: View>: View, Equatable {
                 Text(issue).font(.callout).foregroundStyle(.secondary)
                 Button("Retry") { refresh += 1 }.buttonStyle(.bordered)
             } else if let batch {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 94, maximum: 160), spacing: 8)], spacing: 8) {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 84, maximum: 160), spacing: 8)], spacing: 8) {
                     ForEach(batch.previews) { item in
                         Button { open(item.id) } label: {
                             GalleryTile(id: item.id, image: tiles[item.id], failed: failed.contains(item.id)).equatable()
                         }
                             .buttonStyle(.plain)
+                            .disabled(!ready)
                             .accessibilityLabel("Open page \(item.id)")
                     }
                 }
@@ -107,9 +127,8 @@ struct GalleryPreviewsView<Actions: View>: View, Equatable {
 
     @ViewBuilder private var favoriteButton: some View {
         if case .saved(let name) = membership {
-            Label(name, systemImage: "heart.fill")
-                .font(.subheadline.weight(.semibold)).foregroundStyle(Color.accentColor)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            GalleryActionLabel(title: "Favorite", image: "heart.fill", active: true)
+                .accessibilityElement(children: .ignore)
                 .accessibilityLabel("In website favorites, \(name)")
         } else {
             Button {
@@ -118,13 +137,51 @@ struct GalleryPreviewsView<Actions: View>: View, Equatable {
                 feedback = nil
                 picking = true
             } label: {
-                Label(saving ? "Saving…" : "Add to Favorites", systemImage: "heart")
-                    .font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity)
+                GalleryActionLabel(title: saving ? "Saving…" : "Favorite", image: "heart")
             }
-            .buttonStyle(.bordered)
-            .controlSize(.large)
+            .buttonStyle(.plain)
             .disabled(saving)
+            .accessibilityLabel("Add to website favorites")
         }
+    }
+
+    private var message: String? {
+        if let feedback { return feedback }
+        if case .saved(let name) = membership { return "In your website favorites: \(name)" }
+        return nil
+    }
+
+    private var libraryButton: some View {
+        Button {
+            if bookmarked && TrackerManager.shared.isTracking(mangaId: manga.identifier) {
+                confirmingRemoval = true
+            } else {
+                Task { await toggleLibrary() }
+            }
+        } label: {
+            GalleryActionLabel(title: "Library", image: bookmarked ? "bookmark.fill" : "bookmark", active: bookmarked)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(bookmarked ? "Remove from Library" : "Add to Library")
+        .alert(NSLocalizedString("REMOVE_FROM_LIBRARY_CONFIRM"), isPresented: $confirmingRemoval) {
+            Button(NSLocalizedString("CANCEL"), role: .cancel) {}
+            Button(NSLocalizedString("REMOVE"), role: .destructive) {
+                Task { await toggleLibrary() }
+            }
+        } message: {
+            Text(NSLocalizedString("REMOVE_FROM_LIBRARY_CONFIRM_TEXT"))
+        }
+    }
+
+    private func websiteButton(_ url: URL) -> some View {
+        Button {
+            guard url.scheme == "https" || url.scheme == "http" else { return }
+            path.present(SFSafariViewController(url: url))
+        } label: {
+            GalleryActionLabel(title: "Website", image: "safari")
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Open on the website")
     }
 
     private var categoryPicker: some View {
@@ -267,11 +324,30 @@ private struct GalleryMenu<Actions: View>: View, Equatable {
     var body: some View {
         let _ = ActivityMonitor.redraw("menu")
         Menu(content: actions) {
-            Image(systemName: "ellipsis.circle")
-                .font(.title2)
-                .frame(width: 44, height: 44)
+            GalleryActionLabel(title: "More", image: "ellipsis")
         }
+        .buttonStyle(.plain)
         .accessibilityLabel("Gallery actions and downloads")
+    }
+}
+
+private struct GalleryActionLabel: View {
+    let title: String
+    let image: String
+    var active = false
+
+    var body: some View {
+        VStack(spacing: 4) {
+            Image(systemName: image).font(.body.weight(.semibold)).frame(height: 22)
+            Text(title).font(.caption.weight(.medium)).lineLimit(1).minimumScaleFactor(0.8)
+        }
+        .foregroundStyle(active ? Color.white : Color.accentColor)
+        .frame(maxWidth: .infinity, minHeight: 58)
+        .background(
+            active ? Color.accentColor : Color(uiColor: .secondarySystemFill),
+            in: RoundedRectangle(cornerRadius: 14, style: .continuous)
+        )
+        .contentShape(Rectangle())
     }
 }
 

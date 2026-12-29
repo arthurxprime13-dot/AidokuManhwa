@@ -27,6 +27,9 @@ class MangaListViewController: MangaCollectionViewController {
         super.init()
 
         self.usesListLayout = listingKind == .list
+        if #available(iOS 16.0, *) {
+            usesGalleryRows = source.key == FavoriteSite.source
+        }
         self.title = title
     }
 

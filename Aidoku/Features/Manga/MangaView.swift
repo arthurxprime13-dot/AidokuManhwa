@@ -30,6 +30,7 @@ struct MangaView: View {
 
     @State private var openChapter: AidokuRunner.Chapter?
     @State private var galleryPage: Int?
+    @State private var galleryTracking = false
 
     @StateObject private var refreshController = RefreshController()
 
@@ -58,9 +59,24 @@ struct MangaView: View {
     }
 
     private var isGallery: Bool {
-        viewModel.source?.key == FavoriteSite.source && editMode == .inactive
-            && viewModel.chapters.count == 1 && viewModel.chapters.first?.locked == false
-            && FavoriteItem.identity(viewModel.manga.key) != nil
+        viewModel.source?.key == FavoriteSite.source && FavoriteItem.identity(viewModel.manga.key) != nil
+    }
+
+    /// A gallery is one chapter. Chapter filters don't apply to it.
+    private var galleryChapter: AidokuRunner.Chapter? {
+        (viewModel.manga.chapters ?? viewModel.chapters).first
+    }
+
+    private var galleryRead: GalleryHeaderView.ReadState {
+        guard let chapter = galleryChapter else {
+            return viewModel.initialDataLoaded || viewModel.error != nil ? .unavailable : .loading
+        }
+        if chapter.locked && viewModel.downloadStatus[chapter.key] != .finished { return .locked }
+        switch viewModel.readingHistory[chapter.key]?.page {
+            case .some(-1): return .again
+            case .some(let page) where page > 1: return .resume(page)
+            default: return .start
+        }
     }
 
     var body: some View {
@@ -69,7 +85,11 @@ struct MangaView: View {
         let startPage = galleryPage
         let list = ScrollViewReader { proxy in
             List(selection: $selectedChapters) {
-                headerView
+                if isGallery, let source = viewModel.source {
+                    galleryHeader(source: source)
+                } else {
+                    headerView
+                }
 
                 if let error = viewModel.error {
                     ErrorView(
@@ -83,8 +103,8 @@ struct MangaView: View {
                     .frame(maxWidth: .infinity)
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
-                } else if isGallery, let source = viewModel.source, let chapter = viewModel.chapters.first {
-                    galleryView(source: source, chapter: chapter)
+                } else if isGallery, let source = viewModel.source {
+                    galleryView(source: source, chapter: galleryChapter)
                 } else {
                     ForEach(viewModel.chapters.indices, id: \.self) { index in
                         let chapter = viewModel.chapters[index]
@@ -323,11 +343,7 @@ extension MangaView {
                     }
                     tabBarController.search(for: viewModel.manga.title)
                 },
-                onTrackerButtonPressed: {
-                    let vc = TrackerModalViewController(manga: viewModel.manga)
-                    vc.modalPresentationStyle = .overFullScreen
-                    path.present(vc, animated: false)
-                },
+                onTrackerButtonPressed: showTrackers,
                 onReadButtonPressed: {
                     if let nextChapter = viewModel.nextChapter {
                         openChapter = nextChapter
@@ -342,23 +358,113 @@ extension MangaView {
         .listRowSeparator(.hidden)
     }
 
-    func galleryView(source: AidokuRunner.Source, chapter: AidokuRunner.Chapter) -> some View {
-        let status = viewModel.downloadStatus[chapter.key, default: .none]
-        let history = viewModel.readingHistory[chapter.key]?.page
-        let state = "\(status) \(history.map { $0 == -1 ? "read" : "started" } ?? "unread") \(chapter.url != nil)"
-        ActivityMonitor.redraw("gallery row")
-        return GalleryPreviewsView(source: source, key: viewModel.manga.key, actionsState: state, open: { page in
-            ActivityLog.note("Gallery · open page \(page)")
-            galleryPage = page
-            openChapter = chapter
-        }) {
-            contextMenu(chapter: chapter, downloadStatus: status, index: 0, last: true, secondSection: false)
-        }
-        .equatable()
-        .id(chapter.key)
+    func galleryHeader(source: AidokuRunner.Source) -> some View {
+        GalleryHeaderView(
+            source: source,
+            manga: viewModel.manga,
+            chapter: galleryChapter,
+            read: galleryRead,
+            transitionNamespace: transitionNamespace,
+            openCover: { showingCoverView = true },
+            search: { name in
+                (path.rootViewController?.tabBarController as? TabBarController)?.search(for: name)
+            },
+            openReader: {
+                guard let chapter = galleryChapter else { return }
+                if galleryRead == .again { galleryPage = 1 }
+                openChapter = chapter
+            }
+        )
+        .environmentObject(path)
         .listRowInsets(.zero)
         .listRowBackground(Color.clear)
         .listRowSeparator(.hidden)
+    }
+
+    func galleryView(source: AidokuRunner.Source, chapter: AidokuRunner.Chapter?) -> some View {
+        let status: DownloadStatus = chapter.map { viewModel.downloadStatus[$0.key, default: .none] } ?? DownloadStatus.none
+        let history = chapter.flatMap { viewModel.readingHistory[$0.key]?.page }
+        let state = [
+            "\(status)", history.map { $0 == -1 ? "read" : "started" } ?? "unread", "\(chapter?.url != nil)",
+            "\(viewModel.bookmarked)", "\(viewModel.hasCategories)", "\(galleryTracking)"
+        ].joined(separator: " ")
+        ActivityMonitor.redraw("gallery row")
+        return GalleryPreviewsView(
+            source: source,
+            manga: viewModel.manga,
+            bookmarked: viewModel.bookmarked,
+            ready: chapter.map { !$0.locked || status == .finished } ?? false,
+            actionsState: state,
+            toggleLibrary: {
+                await MangaDetailsHeaderView.toggleLibrary(manga: viewModel.manga, bookmarked: $viewModel.bookmarked, path: path)
+            },
+            open: { page in
+                guard let chapter else { return }
+                ActivityLog.note("Gallery · open page \(page)")
+                galleryPage = page
+                openChapter = chapter
+            },
+            actions: {
+                if let chapter {
+                    contextMenu(chapter: chapter, downloadStatus: status, index: 0, last: true, secondSection: false)
+                }
+                galleryLibraryMenu
+            }
+        )
+        .equatable()
+        .environmentObject(path)
+        .task {
+            galleryTracking = await TrackerManager.shared.hasAvailableTrackers(mangaId: viewModel.manga.identifier)
+        }
+        .id(viewModel.manga.key)
+        .listRowInsets(.zero)
+        .listRowBackground(Color.clear)
+        .listRowSeparator(.hidden)
+    }
+
+    // These sit in the navigation bar menu on other pages.
+    @ContentBuilder
+    var galleryLibraryMenu: some View {
+        Section {
+            Button {
+                UIPasteboard.general.string = viewModel.manga.title
+            } label: {
+                Label("Copy Title", systemImage: "doc.on.doc")
+            }
+            if galleryTracking {
+                Button(action: showTrackers) {
+                    Label("Tracking", systemImage: "clock.arrow.2.circlepath")
+                }
+            }
+            if viewModel.bookmarked {
+                if viewModel.hasCategories {
+                    Button(action: editCategories) {
+                        Label(NSLocalizedString("EDIT_CATEGORIES"), systemImage: "folder.badge.gearshape")
+                    }
+                }
+                Button(action: migrate) {
+                    Label(NSLocalizedString("MIGRATE"), systemImage: "arrow.left.arrow.right")
+                }
+            }
+        }
+    }
+
+    func showTrackers() {
+        let vc = TrackerModalViewController(manga: viewModel.manga)
+        vc.modalPresentationStyle = .overFullScreen
+        path.present(vc, animated: false)
+    }
+
+    func editCategories() {
+        path.present(UINavigationController(rootViewController: CategorySelectViewController(manga: viewModel.manga)))
+    }
+
+    func migrate() {
+        let migrateView = MigrateSelectDestinationView(
+            selectedSeries: [viewModel.manga],
+            selectedSources: viewModel.source.flatMap { [$0.toInfo()] } ?? []
+        )
+        path.present(SwiftUINavigationViewController(rootView: migrateView))
     }
 
     var bottomSeparator: some View {
@@ -608,23 +714,8 @@ extension MangaView {
             downloadUnread: { limit in
                 downloadChapters(unread: true, limit: limit)
             },
-            editCategories: {
-                path.present(
-                    UINavigationController(
-                        rootViewController: CategorySelectViewController(
-                            manga: viewModel.manga
-                        )
-                    )
-                )
-            },
-            migrate: {
-                let migrateView = MigrateSelectDestinationView(
-                    selectedSeries: [viewModel.manga],
-                    selectedSources: viewModel.source.flatMap { [$0.toInfo()] } ?? []
-                )
-                let viewController = SwiftUINavigationViewController(rootView: migrateView)
-                path.present(viewController)
-            },
+            editCategories: editCategories,
+            migrate: migrate,
             showShareSheet: showShareSheet(item:),
             removeDownloads: {
                 showRemoveAllConfirm = true
@@ -653,7 +744,10 @@ extension MangaView {
     @ContentBuilder
     var toolbarContentBase: some ToolbarContent {
         ToolbarItem(placement: .topBarTrailing) {
-            rightNavbarButton
+            // a gallery has these actions on the page itself
+            if !isGallery {
+                rightNavbarButton
+            }
         }
 
         ToolbarItem(placement: .topBarLeading) {

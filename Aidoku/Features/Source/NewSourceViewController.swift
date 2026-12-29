@@ -201,6 +201,9 @@ class NewSourceViewController: UIViewController {
         self.source = source
         self.onlySearch = onlySearch ?? source.onlySearch
         self.searchText = searchQuery ?? ""
+        if source.key == FavoriteSite.source && !source.features.providesHome {
+            self.listings = FavoriteNavigation.publicLists.map { .init(id: $0.id, name: $0.name, kind: .list) }
+        }
         super.init(nibName: nil, bundle: nil)
 
         self.searchViewController.searchText = self.searchText

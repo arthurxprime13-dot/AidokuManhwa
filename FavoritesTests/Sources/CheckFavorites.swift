@@ -14,7 +14,42 @@ struct CheckFavorites {
         precondition(FavoriteNavigation.menuOffsets(key: "other", ids: ids, home: true).isEmpty)
         precondition(FavoriteNavigation.menuOffsets(key: gallery, ids: ["favorites"], home: true).isEmpty)
         precondition(FavoriteNavigation.menuOffsets(key: gallery, ids: ["latest", "favorites_9", "favorites"], home: true) == [3, 2])
-        print("PASS gallery domain names and favorites menu offsets")
+        let lists = FavoriteNavigation.publicLists.map(\.id)
+        precondition(FavoriteNavigation.buttons(key: gallery, ids: lists, home: false) == [[0], [1], [2, 3, 4, 5]])
+        let account = lists + ["watched", "favorites"] + (0..<10).map { "favorites_\($0)" }
+        precondition(FavoriteNavigation.buttons(key: gallery, ids: account, home: false)
+            == [[0], [1], [6], [2, 3, 4, 5], Array(7...17)])
+        precondition(FavoriteNavigation.buttons(key: gallery, ids: ["watched", "latest", "new"], home: true) == [[0], [2], [1], [3]])
+        precondition(FavoriteNavigation.buttons(key: "other", ids: ["a", "top_b"], home: true) == [[0], [1], [2]])
+        print("PASS gallery domain names, header buttons and favorites menu offsets")
+
+        let full = GalleryTitle(
+            "(C104) [Blue Kettle (Minato Aoi)] Umibe no Kissaten | The Seaside Café (Fate/Grand Order) [English] [Harbor Scans] [Digital]",
+            known: ["minato aoi", "blue kettle", "fate grand order", "English"]
+        )
+        precondition(full.name == "The Seaside Café" && full.original == "Umibe no Kissaten")
+        precondition(full.notes == ["C104", "Harbor Scans", "Digital"], "\(full.notes)")
+        let unknown = GalleryTitle("[Sukebee] Title (part 2) here [English] [", known: ["sukebe", "english"])
+        precondition(unknown.name == "Title (part 2) here [English] [" && unknown.notes == ["Sukebee"])
+        for plain in ["Winter Sketchbook 2026", "[Only] (brackets)", "] odd", "", "(open"] {
+            precondition(GalleryTitle(plain) == GalleryTitle(plain) && GalleryTitle(plain).name == plain && GalleryTitle(plain).notes.isEmpty)
+        }
+        let bars = GalleryTitle("【A】 One | Two (x | y) ｜ Three")
+        precondition(bars.name == "Three" && bars.original == "One | Two (x | y)" && bars.notes == ["A"])
+        let info = GalleryInfo(description: [
+            "Category: artist cg", "Language: english, japanese", "Pages: 28", "Rating: 4.6 (1082 votes)", "Favorites: 709",
+            "Posted: 2026-12-24 05:31", "Characters: gudao | ritsuka fujimaru, nero", "File Size: 7.36 MiB", "Uploader: someone: else",
+            "Group: blue kettle", "Broken line", "Pages: "
+        ].joined(separator: "  \n"), tags: ["f:glasses", "m:beard", "x:twins", "g:blue kettle", "a:minato", "plain"])
+        precondition(info.category == "Artist CG" && info.language == "English, Japanese" && info.pages == 28)
+        precondition(info.rating == 4.6 && info.votes == 1082 && info.favorites == 709 && info.size == "7.36 MiB")
+        precondition(info.uploader == "someone: else" && info.posted == Date(timeIntervalSince1970: 1_798_090_260))
+        precondition(info.groups.map(\.title) == ["Characters", "Group", "Artist", "Female", "Male", "Mixed"])
+        precondition(info.groups[0].query(info.groups[0].names[0]) == "character:gudao" && info.groups[1].names == ["blue kettle"])
+        precondition(info.groups[3].query("glasses") == "female:glasses")
+        let short = GalleryInfo(description: "Rating: 4.5", tags: [])
+        precondition(short.rating == 4.5 && short.votes == nil && short.groups.isEmpty && GalleryInfo(description: nil, tags: []).tags.isEmpty)
+        print("PASS whole gallery titles, details and tag groups")
         let link = URL(string: "https://exhentai.org/fullimg/12/1/key/a.jpg")
         let server = "https://node.hath.network:8443/om/a.jpg?x=1"
         precondition(OriginalLink.isGallery(link) && !OriginalLink.isGallery(URL(string: server)))

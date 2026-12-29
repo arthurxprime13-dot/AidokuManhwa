@@ -26,6 +26,7 @@ struct SourceHomeContentView: View {
     @State private var page = 1
     @State private var hasMore = false
     @State private var bookmarkedItems: Set<String> = .init()
+    @State private var shownListing: String?
 
     @State private var error: Error?
 
@@ -41,6 +42,10 @@ struct SourceHomeContentView: View {
     @State private var listingLoadState: ListingLoadState = .loading
 
     @StateObject private var path: NavigationCoordinator
+
+    private var isGallery: Bool {
+        source.key == FavoriteSite.source
+    }
 
     private var currentListing: AidokuRunner.Listing? {
         listing(for: listingSelection)
@@ -143,6 +148,9 @@ struct SourceHomeContentView: View {
                 let maxListings = value.count - (source.features.providesHome ? 0 : 1)
                 if listingSelection > maxListings {
                     headerListingSelection = 0
+                } else if isGallery && listing(for: listingSelection)?.id == shownListing {
+                    // the account's lists were added behind the one that's already open
+                    return
                 } else if !source.features.providesHome || (source.features.providesHome && listingSelection > 0) {
                     // otherwise, reload current listing
                     Task {
@@ -165,6 +173,10 @@ struct SourceHomeContentView: View {
                 guard !hasLoaded else { return }
                 hasLoaded = true
                 await reload(initial: true)
+                // the gallery source opens on its public lists, so the account's come after the first list
+                if isGallery, !source.features.providesHome, let all = try? await source.getListings() {
+                    listings = all
+                }
             }
             .environmentObject(path)
             .onAppear {
@@ -189,6 +201,14 @@ struct SourceHomeContentView: View {
             if let listingHome {
                 homeView(for: listingHome, partial: false)
                     .transition(.opacity)
+            } else if isGallery {
+                GalleryListView(source: source, entries: entries, bookmarkedItems: $bookmarkedItems) {
+                    if hasMore && listingLoadState != .loading {
+                        await loadEntries()
+                    }
+                }
+                .id(listingSelection) // start again at the top of a new list
+                .transition(.opacity)
             } else {
                 // Display listing with listing.kind
                 Group {
@@ -229,6 +249,8 @@ struct SourceHomeContentView: View {
         Group {
             if listingSelection == 0 && source.features.providesHome {
                 SourceHomeSkeletonView(source: source)
+            } else if isGallery {
+                GalleryRow.placeholder
             } else if let listing = currentListing {
                 switch listing.kind {
                     case .default:
@@ -357,6 +379,7 @@ extension SourceHomeContentView {
             else { return }
 
             listingLoadState = .loading
+            shownListing = listing.id
 
             // Try to get Home-like layout first
             if initial {

@@ -37,6 +37,9 @@ class SourceSearchViewController: MangaCollectionViewController {
     init(source: AidokuRunner.Source) {
         self.viewModel = .init(source: source)
         super.init()
+        if #available(iOS 16.0, *) {
+            usesGalleryRows = source.key == FavoriteSite.source
+        }
     }
 
     override func configure() {
