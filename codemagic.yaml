@@ -1,0 +1,48 @@
+# Spare build for when GitHub's Macs are busy. Same steps as .github/workflows/nightly.yml.
+# There is no trigger, so it only runs when someone presses Start new build.
+workflows:
+  ipa:
+    name: Aidoku IPA
+    instance_type: mac_mini_m2
+    max_build_duration: 45
+    environment:
+      xcode: 27.2
+    scripts:
+      - name: Check favorites, lists and gallery titles
+        script: |
+          set -e
+          cp Aidoku/Features/Source/Settings/Favorite{Site,Plan,ImageProbe,Navigation,Gallery}.swift FavoritesTests/Sources/
+          cp Aidoku/Features/Manga/Gallery/GalleryInfo.swift FavoritesTests/Sources/
+          swift run --package-path FavoritesTests CheckFavorites
+      - name: Test strip coverage and verify model
+        script: |
+          set -e
+          swiftc Aidoku/Core/Upscaling/StripPlan.swift ModelAssets/CheckStrips.swift -o /tmp/strips
+          /tmp/strips
+          echo 'fab02b2a72157a6d629f107b293cd6a6ab4c09b1c8285368dbbcfeac139e2547  ModelAssets/RealCUGAN-Aidoku.zip' | shasum -a 256 -c -
+      - name: Check Aidoku loader, predictions and section joins
+        script: |
+          set -e
+          mkdir -p build/app/ReaderModels build/stock/Documents
+          unzip -q ModelAssets/RealCUGAN-Aidoku.zip -d build/app/ReaderModels
+          unzip -q ModelAssets/RealCUGAN-Aidoku.zip -d build/stock/Documents
+          swiftc -O ModelAssets/CheckModel.swift Aidoku/Core/Upscaling/*.swift Aidoku/Core/Utilities/JSONAnyValue.swift -o build/app/check
+          cp build/app/check build/stock/check
+          build/stock/check --local
+          build/app/check
+      - name: Build unsigned archive
+        script: |
+          set -eo pipefail
+          xcodebuild -quiet -scheme Aidoku -configuration Release archive -archivePath build/Aidoku.xcarchive \
+            -skipPackagePluginValidation CODE_SIGN_IDENTITY= CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=NO
+      - name: Package app and offline model
+        script: |
+          set -e
+          mkdir Payload
+          cp -R build/Aidoku.xcarchive/Products/Applications/Aidoku.app Payload/
+          unzip -q ModelAssets/RealCUGAN-Aidoku.zip -d Payload/Aidoku.app/ReaderModels
+          cp RealCUGAN/LICENSE Payload/Aidoku.app/ReaderModels/LICENSE.txt
+          zip -qry "Aidoku-RealCUGAN-$(git rev-parse --short=8 HEAD).ipa" Payload
+    artifacts:
+      - '*.ipa'
+      - build/Aidoku.xcarchive/dSYMs/Aidoku.app.dSYM
