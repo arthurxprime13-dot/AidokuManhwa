@@ -71,6 +71,29 @@ enum CheckModel {
                 precondition(maxDiff <= 2)
             }
         }
+        if !local {
+            // A cover from the website is 250 pixels wide.
+            let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            let sharpener = CoverSharpener(folder: folder)
+            let cover = image.cropping(to: CGRect(x: 0, y: 0, width: 250, height: 355))!
+            guard let sharp = await sharpener.sharpen(.init(image: cover)) else { fatalError("Could not sharpen a cover") }
+            precondition(sharp.image.width == 500 && sharp.image.height == 710)
+            let actual = sharp.image.dataProvider!.data! as Data
+            let expected = await model.process(cover)!.dataProvider!.data! as Data
+            let maxDiff = zip(actual, expected).reduce(0) { max($0, abs(Int($1.0) - Int($1.1))) }
+            print("Cover", sharp.ms, "ms, max difference from the reader", maxDiff)
+            precondition(actual.count == expected.count && maxDiff <= 8)
+
+            let link = URL(string: "https://s.exhentai.org/w/01/234/example.webp")!
+            await sharpener.save(sharp, for: link)
+            let saved = await sharpener.saved(URL(string: "https://ehgt.org/w/01/234/example.webp")!)
+            precondition(saved?.image.width == 500 && saved?.image.height == 710)
+            let other = await sharpener.saved(URL(string: "https://ehgt.org/w/01/234/other.webp")!)
+            precondition(other == nil)
+            await sharpener.clear()
+            let cleared = await sharpener.saved(link)
+            precondition(cleared == nil)
+        }
         print("Aidoku model and renderer passed", local ? "Documents" : "bundle")
     }
 }

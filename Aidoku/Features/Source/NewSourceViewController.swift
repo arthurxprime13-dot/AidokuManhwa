@@ -686,6 +686,10 @@ extension NewSourceViewController {
             )
         }
 
+        if source.key == FavoriteSite.source {
+            rightBarButtonItems.append(GalleryLayoutButton())
+        }
+
         navigationItem.rightBarButtonItems = rightBarButtonItems
     }
 

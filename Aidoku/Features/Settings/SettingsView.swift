@@ -424,6 +424,7 @@ extension SettingsView {
         URLCache.shared.removeAllCachedResponses()
         HTTPCookieStorage.shared.removeCookies(since: Date.distantPast)
         await WKWebsiteDataStore.default().clearRecords()
+        await FavoriteCoverLoader.shared.clear()
 
         // clear disk cache
         if let dataCache = ImagePipeline.shared.configuration.dataCache as? DataCache {

@@ -257,7 +257,18 @@ extension MangaGridCell {
             self.url = url.absoluteString
             let image = await FavoriteCoverLoader.shared.load(url, source: source)
             guard !Task.isCancelled, original == identifier, self.url == url.absoluteString else { return }
-            if let image { self.imageView.image = image }
+            guard let image else { return }
+            self.imageView.image = image
+            let sharp = await FavoriteCoverLoader.shared.sharpen(image, url: url)
+            guard let sharp, original == identifier, self.url == url.absoluteString else { return }
+            self.imageView.image = sharp
+            return
+        }
+        let isGalleryCover = FavoriteCoverLoader.owns(url, source: source)
+        if isGalleryCover, let sharp = await FavoriteCoverLoader.shared.savedSharp(url) {
+            guard original == identifier else { return }
+            self.url = url.absoluteString
+            self.imageView.image = sharp
             return
         }
 
@@ -304,6 +315,10 @@ extension MangaGridCell {
                         }
                         if response.container.type == .gif, let data = response.container.data {
                             self.imageView.animate(withGIFData: data)
+                        } else if isGalleryCover,
+                                  let sharp = await FavoriteCoverLoader.shared.sharpen(response.image, url: url),
+                                  original == self.identifier {
+                            self.imageView.image = sharp
                         }
                     }
                 case .failure(let error):

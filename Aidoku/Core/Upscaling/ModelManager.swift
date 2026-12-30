@@ -273,6 +273,16 @@ extension ModelManager {
         try modelsDirectory().appendingPathComponent(fileName + ".json")
     }
 
+    /// The built-in model for covers. It's a separate instance, so covers never share one with the reader,
+    /// and it leaves the GPU to the list that's being scrolled.
+    static func makeCoverModel() throws -> MultiArrayModel? {
+        guard #available(iOS 16, *), let url = bundledURL, let info = bundledModel else { return nil }
+        let options = MLModelConfiguration()
+        options.computeUnits = .cpuAndNeuralEngine
+        let model = try MLModel(contentsOf: MLModel.compileModel(at: url), configuration: options)
+        return MultiArrayModel(model: model, config: info.config?.compactMapValues { $0.toRaw() } ?? [:])
+    }
+
     // load a usable instance of an image model from the disk
     private func loadModel(info: ModelInfo) throws -> ImageProcessingModel? {
         let modelsDir = try modelsDirectory()

@@ -1,7 +1,7 @@
 import AidokuRunner
 import SwiftUI
 
-/// One gallery in a list, with its whole title and the details the website shows beside the cover.
+/// One gallery in the Extended view, with its whole title, the website's details and its tags.
 struct GalleryRow: View, Equatable {
     let source: AidokuRunner.Source?
     let manga: AidokuRunner.Manga
@@ -42,7 +42,8 @@ struct GalleryRow: View, Equatable {
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                     }
-                    details(info)
+                    GalleryFacts(info: info)
+                        .font(.footnote)
                     if !info.tags.isEmpty {
                         tags(info.tags)
                     }
@@ -55,33 +56,6 @@ struct GalleryRow: View, Equatable {
             Divider()
         }
         .contentShape(Rectangle())
-    }
-
-    private func details(_ info: GalleryInfo) -> some View {
-        FlowRow(spacing: 10, lineSpacing: 5) {
-            if let category = info.category {
-                GalleryBadge(text: category)
-            }
-            if let language = info.language {
-                Text(language)
-            }
-            if let pages = info.pages {
-                Text(pages == 1 ? "1 page" : "\(pages) pages")
-            }
-            if let rating = info.rating {
-                HStack(spacing: 3) {
-                    Image(systemName: "star.fill").font(.caption2).foregroundStyle(.yellow)
-                    Text(String(format: "%.1f", rating)).monospacedDigit()
-                }
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(String(format: "Rated %.1f of 5", rating))
-            }
-            if let posted = info.posted {
-                Text(GalleryDate.short(posted))
-            }
-        }
-        .font(.footnote)
-        .foregroundStyle(.primary.opacity(0.85))
     }
 
     private func tags(_ tags: [String]) -> some View {
@@ -130,6 +104,137 @@ struct GalleryRow: View, Equatable {
     }
 }
 
+/// One gallery in the Thumbnail view: a large cover with the whole title and the main details below.
+struct GalleryThumbnail: View, Equatable {
+    let source: AidokuRunner.Source?
+    let manga: AidokuRunner.Manga
+    let bookmarked: Bool
+
+    static let minWidth: CGFloat = 135
+    static let spacing: CGFloat = 14
+    static let lineSpacing: CGFloat = 20
+
+    nonisolated static func == (left: Self, right: Self) -> Bool {
+        left.manga == right.manga && left.bookmarked == right.bookmarked
+    }
+
+    /// As many columns as SwiftUI's adaptive grid makes.
+    static func columns(in width: CGFloat) -> Int {
+        max(1, Int((width + spacing) / (minWidth + spacing)))
+    }
+
+    var body: some View {
+        let info = GalleryInfo(description: manga.description, tags: manga.tags ?? [])
+        VStack(alignment: .leading, spacing: 8) {
+            Color.clear
+                .aspectRatio(2/3, contentMode: .fit)
+                .overlay {
+                    GeometryReader { geometry in
+                        MangaCoverView(
+                            source: source,
+                            coverImage: manga.cover ?? "",
+                            width: geometry.size.width,
+                            height: geometry.size.height,
+                            bookmarked: bookmarked
+                        )
+                    }
+                }
+            VStack(alignment: .leading, spacing: 5) {
+                Text(GalleryTitle(manga.title).name)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.primary)
+                if let author = manga.authors?.first {
+                    Text(author)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                GalleryFacts(info: info, spacing: 7)
+                    .font(.caption)
+            }
+            .multilineTextAlignment(.leading)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
+    }
+}
+
+/// The details both views share: category, language, pages, rating and date.
+struct GalleryFacts: View {
+    let info: GalleryInfo
+    var spacing: CGFloat = 10
+
+    var body: some View {
+        FlowRow(spacing: spacing, lineSpacing: 5) {
+            if let category = info.category {
+                GalleryBadge(text: category)
+            }
+            if let language = info.language {
+                Text(language)
+            }
+            if let pages = info.pages {
+                Text(pages == 1 ? "1 page" : "\(pages) pages")
+            }
+            if let rating = info.rating {
+                HStack(spacing: 3) {
+                    Image(systemName: "star.fill").font(.caption2).foregroundStyle(.yellow)
+                    Text(String(format: "%.1f", rating)).monospacedDigit()
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(String(format: "Rated %.1f of 5", rating))
+            }
+            if let posted = info.posted {
+                Text(GalleryDate.short(posted))
+            }
+        }
+        .foregroundStyle(.primary.opacity(0.85))
+    }
+}
+
+/// A gallery in the chosen view, for lists that lay out their own cells.
+struct GalleryEntry: View {
+    let source: AidokuRunner.Source?
+    let manga: AidokuRunner.Manga
+    let bookmarked: Bool
+    let layout: GalleryLayout
+
+    var body: some View {
+        switch layout {
+            case .thumbnail: GalleryThumbnail(source: source, manga: manga, bookmarked: bookmarked).equatable()
+            case .extended: GalleryRow(source: source, manga: manga, bookmarked: bookmarked).equatable()
+        }
+    }
+}
+
+/// Stands in for a gallery list while it loads.
+struct GalleryListPlaceholder: View {
+    @AppStorage(GalleryLayout.key) private var layout = GalleryLayout.thumbnail
+
+    var body: some View {
+        switch layout {
+            case .thumbnail: thumbnails
+            case .extended: GalleryRow.placeholder
+        }
+    }
+
+    private var thumbnails: some View {
+        LazyVGrid(columns: GalleryListView.columns, spacing: GalleryThumbnail.lineSpacing) {
+            ForEach(0..<8, id: \.self) { _ in
+                VStack(alignment: .leading, spacing: 8) {
+                    RoundedRectangle(cornerRadius: 5, style: .continuous)
+                        .fill(Color(uiColor: .secondarySystemFill))
+                        .aspectRatio(2/3, contentMode: .fit)
+                    Text("Loading a gallery title").font(.subheadline)
+                    Text("Loading details").font(.caption)
+                }
+            }
+        }
+        .padding(.horizontal)
+        .redacted(reason: .placeholder)
+        .shimmering()
+    }
+}
+
 struct GalleryBadge: View {
     let text: String
 
@@ -160,30 +265,21 @@ struct GalleryListView: View {
     @Binding var bookmarkedItems: Set<String>
     let loadMore: () async -> Void
 
+    @AppStorage(GalleryLayout.key) private var layout = GalleryLayout.thumbnail
     @State private var loadingMore = false
     @EnvironmentObject private var path: NavigationCoordinator
 
+    static let columns = [
+        GridItem(.adaptive(minimum: GalleryThumbnail.minWidth), spacing: GalleryThumbnail.spacing, alignment: .top)
+    ]
+
     var body: some View {
-        LazyVStack(spacing: 0) {
-            ForEach(entries.indices, id: \.self) { index in
-                let entry = entries[index]
-                Button {
-                    path.push(MangaViewController(source: source, manga: entry, parent: path.rootViewController))
-                } label: {
-                    GalleryRow(source: source, manga: entry, bookmarked: bookmarkedItems.contains(entry.key)).equatable()
-                }
-                .buttonStyle(MangaGridButtonStyle())
-                .contextMenu {
-                    LibraryMenuButton(entry: entry, bookmarkedItems: $bookmarkedItems, path: path)
-                }
-            }
-            if !loadingMore, !entries.isEmpty {
-                Color.clear
-                    .frame(height: 1)
-                    .onAppear {
-                        loadingMore = true
-                        Task { await loadMore() }
-                    }
+        Group {
+            switch layout {
+                case .thumbnail:
+                    LazyVGrid(columns: Self.columns, spacing: GalleryThumbnail.lineSpacing) { content }
+                case .extended:
+                    LazyVStack(spacing: 0) { content }
             }
         }
         .padding([.horizontal, .bottom])
@@ -197,6 +293,34 @@ struct GalleryListView: View {
         .onReceive(NotificationCenter.default.publisher(for: .removeFromLibrary)) { notification in
             guard let id = notification.object as? MangaIdentifier, id.sourceKey == source.key else { return }
             bookmarkedItems.remove(id.mangaKey)
+        }
+    }
+
+    @ViewBuilder private var content: some View {
+        ForEach(entries.indices, id: \.self) { index in
+            let entry = entries[index]
+            Button {
+                path.push(MangaViewController(source: source, manga: entry, parent: path.rootViewController))
+            } label: {
+                GalleryEntry(
+                    source: source,
+                    manga: entry,
+                    bookmarked: bookmarkedItems.contains(entry.key),
+                    layout: layout
+                )
+            }
+            .buttonStyle(MangaGridButtonStyle())
+            .contextMenu {
+                LibraryMenuButton(entry: entry, bookmarkedItems: $bookmarkedItems, path: path)
+            }
+        }
+        if !loadingMore, !entries.isEmpty {
+            Color.clear
+                .frame(height: 1)
+                .onAppear {
+                    loadingMore = true
+                    Task { await loadMore() }
+                }
         }
     }
 }

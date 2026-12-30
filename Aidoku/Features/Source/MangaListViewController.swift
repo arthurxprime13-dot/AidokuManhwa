@@ -36,6 +36,9 @@ class MangaListViewController: MangaCollectionViewController {
     override func configure() {
         super.configure()
         navigationItem.largeTitleDisplayMode = .never
+        if usesGalleryRows {
+            navigationItem.rightBarButtonItem = GalleryLayoutButton()
+        }
     }
 
     override func viewWillAppear(_ animated: Bool) {

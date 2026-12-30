@@ -250,7 +250,7 @@ struct SourceHomeContentView: View {
             if listingSelection == 0 && source.features.providesHome {
                 SourceHomeSkeletonView(source: source)
             } else if isGallery {
-                GalleryRow.placeholder
+                GalleryListPlaceholder()
             } else if let listing = currentListing {
                 switch listing.kind {
                     case .default:

@@ -28,7 +28,7 @@ class MangaCollectionViewController: BaseCollectionViewController {
 
         var body: some View {
             if usesGalleryRows {
-                GalleryRow.placeholder
+                GalleryListPlaceholder().frame(maxHeight: .infinity, alignment: .top)
             } else if usesListLayout {
                 PlaceholderMangaHomeList.mainView(itemCount: 10)
                     .redacted(reason: .placeholder)
@@ -104,6 +104,14 @@ class MangaCollectionViewController: BaseCollectionViewController {
     override func observe() {
         super.observe()
 
+        addObserver(forName: Notification.Name(GalleryLayout.key)) { [weak self] _ in
+            guard let self, self.usesGalleryRows else { return }
+            self.collectionView.setCollectionViewLayout(self.makeCollectionViewLayout(), animated: false)
+            var snapshot = self.dataSource.snapshot()
+            snapshot.reloadItems(snapshot.itemIdentifiers)
+            self.dataSource.apply(snapshot, animatingDifferences: false)
+        }
+
         addObserver(forName: .addToLibrary) { [weak self] notification in
             guard
                 let self,
@@ -143,7 +151,7 @@ class MangaCollectionViewController: BaseCollectionViewController {
             switch Section(rawValue: sectionIndex) {
                 case .regular:
                     if self.usesGalleryRows {
-                        return Self.makeGalleryLayoutSection()
+                        return Self.makeGalleryLayoutSection(environment: environment)
                     } else if self.usesListLayout {
                         return OldMangaCollectionViewController.makeListLayoutSection(environment: environment)
                     } else {
@@ -155,9 +163,23 @@ class MangaCollectionViewController: BaseCollectionViewController {
         }
     }
 
-    private static func makeGalleryLayoutSection() -> NSCollectionLayoutSection {
-        let size = NSCollectionLayoutSize(widthDimension: .fractionalWidth(1), heightDimension: .estimated(200))
-        let section = NSCollectionLayoutSection(group: .vertical(layoutSize: size, subitems: [.init(layoutSize: size)]))
+    private static func makeGalleryLayoutSection(environment: NSCollectionLayoutEnvironment) -> NSCollectionLayoutSection {
+        let isGrid = GalleryLayout.current == .thumbnail
+        let width = environment.container.effectiveContentSize.width - 32
+        let columns = isGrid ? GalleryThumbnail.columns(in: width) : 1
+        let height = NSCollectionLayoutDimension.estimated(isGrid ? width / CGFloat(columns) * 1.5 + 90 : 200)
+        let item = NSCollectionLayoutItem(layoutSize: NSCollectionLayoutSize(
+            widthDimension: .fractionalWidth(1 / CGFloat(columns)),
+            heightDimension: height
+        ))
+        let group = NSCollectionLayoutGroup.horizontal(
+            layoutSize: NSCollectionLayoutSize(widthDimension: .fractionalWidth(1), heightDimension: height),
+            subitem: item,
+            count: columns
+        )
+        group.interItemSpacing = .fixed(GalleryThumbnail.spacing)
+        let section = NSCollectionLayoutSection(group: group)
+        section.interGroupSpacing = isGrid ? GalleryThumbnail.lineSpacing : 0
         section.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16)
         return section
     }
@@ -203,14 +225,15 @@ extension MangaCollectionViewController {
     @available(iOS 16.0, *)
     func makeGalleryCellRegistration() -> UICollectionView.CellRegistration<UICollectionViewCell, AidokuRunner.Manga> {
         UICollectionView.CellRegistration { [weak self] cell, _, manga in
-            let row = GalleryRow(
+            let entry = GalleryEntry(
                 source: SourceManager.shared.store.source(for: manga.sourceKey),
                 manga: manga,
-                bookmarked: self?.bookmarkedItems.contains(manga.key) ?? false
+                bookmarked: self?.bookmarkedItems.contains(manga.key) ?? false,
+                layout: .current
             )
             cell.configurationUpdateHandler = { cell, state in
                 cell.contentConfiguration = UIHostingConfiguration {
-                    row.equatable().opacity(state.isHighlighted ? 0.5 : 1)
+                    entry.opacity(state.isHighlighted ? 0.5 : 1)
                 }
                 .margins(.all, 0)
             }
