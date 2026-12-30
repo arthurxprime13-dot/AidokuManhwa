@@ -17,6 +17,9 @@ class ReaderPagedViewModel {
     var chapter: AidokuRunner.Chapter?
     var pages: [Page] = []
 
+    /// Why the source couldn't list a chapter's pages, for the alert the reader shows.
+    static var failure: (chapterKey: String, message: String)?
+
     var preloadedChapter: AidokuRunner.Chapter?
     var preloadedPages: [Page] = []
 
@@ -72,10 +75,12 @@ class ReaderPagedViewModel {
                     $0.toOld(sourceId: sourceId, chapterId: chapter.key, language: language)
                 }
         } else {
-            guard var sourcePages = try? await source?.getPageList(
-                manga: manga,
-                chapter: chapter
-            ) else {
+            var sourcePages: [AidokuRunner.Page]
+            do {
+                sourcePages = try await source?.getPageList(manga: manga, chapter: chapter) ?? []
+                Self.failure = nil
+            } catch {
+                Self.failure = (chapter.key, error.aidokuDescription())
                 return []
             }
 

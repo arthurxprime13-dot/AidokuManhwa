@@ -612,9 +612,11 @@ extension ReaderViewController {
     }
 
     func showLoadFailAlert() {
+        // The source often knows what's wrong and what to do about it.
+        let failure = ReaderPagedViewModel.failure
         let alert = UIAlertController(
             title: NSLocalizedString("FAILED_CHAPTER_LOAD"),
-            message: NSLocalizedString("FAILED_CHAPTER_LOAD_INFO"),
+            message: failure?.chapterKey == chapter.key ? failure?.message : NSLocalizedString("FAILED_CHAPTER_LOAD_INFO"),
             preferredStyle: .alert
         )
         alert.addAction(UIAlertAction(title: NSLocalizedString("OK"), style: .cancel))
