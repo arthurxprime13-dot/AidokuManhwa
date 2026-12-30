@@ -24,6 +24,8 @@ The overlay is intended for upright still images up to 2048 px wide. Animated GI
 
 ## iPhone results
 
+- 2026-12-30 — Gallery v11 (ba78e91a), confirmed by the owner: ExHentai opens in the Thumbnail view with whole titles in two columns, covers start soft and turn sharp, the button at the top switches between Thumbnail and Extended, and quick scrolling stays smooth.
+
 - 2026-12-30 — After Gallery v10 (80e1d06a) the owner reported that E-Hentai and ExHentai covers look low quality, and asked for two list views: Thumbnail as the default, and Extended, which is the v10 list. Nothing else from v10 was reported.
 
 - 2026-12-24 — Gallery v8 (0cb8da8a), from the owner's activity log and recording: thumbnails loaded (20, 4 and 11 shown, 0 failed), swiping through pages worked in the paged reader, and frames stayed near 60 a second. The open gallery menu faded out and in about twice a second without a touch. The owner also reported that Watched differs from the website and that reader images must be originals. Tapping a thumbnail to open its page and Add to Favorites were not shown.
