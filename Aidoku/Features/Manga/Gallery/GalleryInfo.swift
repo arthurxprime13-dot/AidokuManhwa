@@ -26,6 +26,13 @@ struct GalleryInfo: Equatable {
     private(set) var posted: Date?
     private(set) var uploader: String?
     private(set) var visible: String?
+    /// Koakuma's part of the site, which only its galleries have.
+    private(set) var section: String?
+    private(set) var favorite = false
+    /// Whether the website fades this gallery because it was read.
+    private(set) var dimmed = false
+    /// How much was read on the website, from 0 to 1.
+    private(set) var progress: Double?
     private(set) var groups: [Group] = []
 
     init(description: String?, tags: [String]) {
@@ -48,6 +55,12 @@ struct GalleryInfo: Equatable {
                 case "Posted": posted = Self.format.date(from: value)
                 case "Uploader": uploader = value
                 case "Visible": visible = value
+                case "Section": section = value
+                case "Favorite": favorite = value == "Yes"
+                case "Dimmed": dimmed = value == "Yes"
+                case "Place":
+                    let parts = value.components(separatedBy: "/").compactMap { Double($0) }
+                    if parts.count == 2, parts[0] > 0, parts[1] > 0 { progress = min(1, parts[0] / parts[1]) }
                 case "Parody": found["parody"] = list
                 case "Characters": found["character"] = list
                 case "Cosplay": found["cosplay"] = list
@@ -75,6 +88,16 @@ struct GalleryInfo: Equatable {
         groups = order.compactMap { title, space in
             found[space].map { Group(title: title, namespace: space, names: $0) }
         }
+    }
+
+    /// The flag Koakuma puts on a cover. Other sources write the language out.
+    var flag: String? {
+        guard section != nil, let language else { return nil }
+        return [
+            "English": "🇬🇧", "Japanese": "🇯🇵", "Chinese": "🇨🇳", "Korean": "🇰🇷", "Spanish": "🇪🇸",
+            "French": "🇫🇷", "German": "🇩🇪", "Italian": "🇮🇹", "Portuguese": "🇵🇹", "Russian": "🇷🇺",
+            "Thai": "🇹🇭", "Vietnamese": "🇻🇳", "Indonesian": "🇮🇩", "Ukrainian": "🇺🇦"
+        ][language]
     }
 
     /// Every tag as one list, for the rows of a gallery list.

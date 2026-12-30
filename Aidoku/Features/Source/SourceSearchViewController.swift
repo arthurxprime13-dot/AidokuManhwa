@@ -38,7 +38,7 @@ class SourceSearchViewController: MangaCollectionViewController {
         self.viewModel = .init(source: source)
         super.init()
         if #available(iOS 16.0, *) {
-            usesGalleryRows = source.key == FavoriteSite.source
+            usesGalleryRows = GalleryLayout.isUsed(by: source.key)
         }
     }
 

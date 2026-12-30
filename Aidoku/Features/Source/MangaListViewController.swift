@@ -28,7 +28,7 @@ class MangaListViewController: MangaCollectionViewController {
 
         self.usesListLayout = listingKind == .list
         if #available(iOS 16.0, *) {
-            usesGalleryRows = source.key == FavoriteSite.source
+            usesGalleryRows = GalleryLayout.isUsed(by: source.key)
         }
         self.title = title
     }
@@ -37,7 +37,7 @@ class MangaListViewController: MangaCollectionViewController {
         super.configure()
         navigationItem.largeTitleDisplayMode = .never
         if usesGalleryRows {
-            navigationItem.rightBarButtonItem = GalleryLayoutButton()
+            navigationItem.rightBarButtonItem = GalleryLayoutButton(sharpens: source.key == FavoriteSite.source)
         }
     }
 

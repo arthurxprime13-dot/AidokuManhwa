@@ -9,6 +9,11 @@ enum GalleryLayout: String, CaseIterable {
 
     static let key = "Gallery.layout"
 
+    /// The sources whose lists are galleries with the details these views need.
+    static func isUsed(by sourceKey: String) -> Bool {
+        sourceKey == FavoriteSite.source || sourceKey == "multi.koakuma"
+    }
+
     static var current: GalleryLayout {
         UserDefaults.standard.string(forKey: key).flatMap { GalleryLayout(rawValue: $0) } ?? .thumbnail
     }
@@ -35,12 +40,13 @@ enum GalleryLayout: String, CaseIterable {
 
 /// The navigation bar button that switches between the two views.
 final class GalleryLayoutButton: UIBarButtonItem {
-    override init() {
+    /// Only the covers of E-Hentai and ExHentai are small enough to need sharpening.
+    init(sharpens: Bool) {
         super.init()
         title = "View"
         menu = UIMenu(children: [
             UIDeferredMenuElement.uncached { completion in
-                completion(Self.items())
+                completion(Self.items(sharpens: sharpens))
             }
         ])
         showCurrent()
@@ -57,7 +63,7 @@ final class GalleryLayoutButton: UIBarButtonItem {
         image = UIImage(systemName: GalleryLayout.current.symbol)
     }
 
-    private static func items() -> [UIMenuElement] {
+    private static func items(sharpens showsSharpen: Bool) -> [UIMenuElement] {
         let current = GalleryLayout.current
         let layouts = GalleryLayout.allCases.map { layout in
             UIAction(
@@ -68,6 +74,8 @@ final class GalleryLayoutButton: UIBarButtonItem {
                 layout.select()
             }
         }
+        let menu = UIMenu(options: [.displayInline, .singleSelection], children: layouts)
+        guard showsSharpen else { return [menu] }
         let sharpens = FavoriteCoverLoader.sharpens
         let covers = UIAction(
             title: "Sharpen Covers",
@@ -76,9 +84,6 @@ final class GalleryLayoutButton: UIBarButtonItem {
         ) { _ in
             FavoriteCoverLoader.setSharpens(!sharpens)
         }
-        return [
-            UIMenu(options: [.displayInline, .singleSelection], children: layouts),
-            UIMenu(options: .displayInline, children: [covers])
-        ]
+        return [menu, UIMenu(options: .displayInline, children: [covers])]
     }
 }

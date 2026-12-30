@@ -47,6 +47,15 @@ struct CheckFavorites {
         precondition(info.groups.map(\.title) == ["Characters", "Group", "Artist", "Female", "Male", "Mixed"])
         precondition(info.groups[0].query(info.groups[0].names[0]) == "character:gudao" && info.groups[1].names == ["blue kettle"])
         precondition(info.groups[3].query("glasses") == "female:glasses")
+        precondition(info.section == nil && info.flag == nil && !info.favorite && !info.dimmed && info.progress == nil)
+        let read = GalleryInfo(description: [
+            "Category: Manga", "Section: Koharu", "Language: Japanese", "Pages: 24", "Favorite: Yes", "Dimmed: Yes", "Place: 6/24"
+        ].joined(separator: "  \n"), tags: ["f:glasses"])
+        precondition(read.section == "Koharu" && read.flag == "🇯🇵" && read.favorite && read.dimmed && read.progress == 0.25)
+        let places: [(String, Double?)] = [("24/24", 1), ("30/24", 1), ("0/24", nil), ("x/24", nil), ("3", nil)]
+        for (place, progress) in places {
+            precondition(GalleryInfo(description: "Place: " + place, tags: []).progress == progress)
+        }
         let short = GalleryInfo(description: "Rating: 4.5", tags: [])
         precondition(short.rating == 4.5 && short.votes == nil && short.groups.isEmpty && GalleryInfo(description: nil, tags: []).tags.isEmpty)
         print("PASS whole gallery titles, details and tag groups")

@@ -27,6 +27,7 @@ struct GalleryRow: View, Equatable {
                     downsampleWidth: 250,
                     bookmarked: bookmarked
                 )
+                .overlay { GalleryMarks(info: info) }
 
                 VStack(alignment: .leading, spacing: 6) {
                     VStack(alignment: .leading, spacing: 3) {
@@ -53,6 +54,7 @@ struct GalleryRow: View, Equatable {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding(.vertical, 14)
+            .opacity(info.dimmed ? GalleryThumbnail.dimmed : 1)
             Divider()
         }
         .contentShape(Rectangle())
@@ -113,6 +115,8 @@ struct GalleryThumbnail: View, Equatable {
     static let minWidth: CGFloat = 135
     static let spacing: CGFloat = 14
     static let lineSpacing: CGFloat = 20
+    /// How much of a gallery that was read stays visible, as on Koakuma.
+    static let dimmed = 0.4
 
     nonisolated static func == (left: Self, right: Self) -> Bool {
         left.manga == right.manga && left.bookmarked == right.bookmarked
@@ -139,6 +143,7 @@ struct GalleryThumbnail: View, Equatable {
                         )
                     }
                 }
+                .overlay { GalleryMarks(info: info) }
             VStack(alignment: .leading, spacing: 5) {
                 Text(GalleryTitle(manga.title).name)
                     .font(.subheadline.weight(.semibold))
@@ -155,6 +160,7 @@ struct GalleryThumbnail: View, Equatable {
         }
         .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity, alignment: .leading)
+        .opacity(info.dimmed ? Self.dimmed : 1)
         .contentShape(Rectangle())
     }
 }
@@ -167,9 +173,12 @@ struct GalleryFacts: View {
     var body: some View {
         FlowRow(spacing: spacing, lineSpacing: 5) {
             if let category = info.category {
-                GalleryBadge(text: category)
+                GalleryBadge(text: category, color: info.section == nil ? .accentColor : GalleryBadge.koakuma(category))
             }
-            if let language = info.language {
+            if let section = info.section {
+                Text(section)
+            }
+            if info.flag == nil, let language = info.language {
                 Text(language)
             }
             if let pages = info.pages {
@@ -206,6 +215,33 @@ struct GalleryEntry: View {
     }
 }
 
+/// Opens a gallery when tapped and offers the Library when held.
+struct GalleryButton: View {
+    let source: AidokuRunner.Source
+    let gallery: AidokuRunner.Manga
+    let layout: GalleryLayout
+    @Binding var bookmarkedItems: Set<String>
+
+    @EnvironmentObject private var path: NavigationCoordinator
+
+    var body: some View {
+        Button {
+            path.push(MangaViewController(source: source, manga: gallery, parent: path.rootViewController))
+        } label: {
+            GalleryEntry(
+                source: source,
+                manga: gallery,
+                bookmarked: bookmarkedItems.contains(gallery.key),
+                layout: layout
+            )
+        }
+        .buttonStyle(MangaGridButtonStyle())
+        .contextMenu {
+            LibraryMenuButton(entry: gallery, bookmarkedItems: $bookmarkedItems, path: path)
+        }
+    }
+}
+
 /// Stands in for a gallery list while it loads.
 struct GalleryListPlaceholder: View {
     @AppStorage(GalleryLayout.key) private var layout = GalleryLayout.thumbnail
@@ -237,15 +273,28 @@ struct GalleryListPlaceholder: View {
 
 struct GalleryBadge: View {
     let text: String
+    var color = Color.accentColor
+
+    /// The colors Koakuma gives its categories.
+    static func koakuma(_ category: String) -> Color {
+        switch category {
+            case "Doujinshi": Color(red: 217 / 255, green: 119 / 255, blue: 111 / 255)
+            case "Manga": Color(red: 217 / 255, green: 163 / 255, blue: 95 / 255)
+            case "Artist CG": Color(red: 199 / 255, green: 194 / 255, blue: 91 / 255)
+            case "Non-H": Color(red: 127 / 255, green: 196 / 255, blue: 176 / 255)
+            case "Cosplay": Color(red: 201 / 255, green: 127 / 255, blue: 180 / 255)
+            default: .accentColor
+        }
+    }
 
     var body: some View {
         Text(text)
             .font(.caption.weight(.semibold))
             .lineLimit(1)
-            .foregroundStyle(Color.accentColor)
+            .foregroundStyle(color)
             .padding(.horizontal, 8)
             .padding(.vertical, 3)
-            .background(Color.accentColor.opacity(0.18), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+            .background(color.opacity(0.18), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
     }
 }
 
@@ -267,7 +316,6 @@ struct GalleryListView: View {
 
     @AppStorage(GalleryLayout.key) private var layout = GalleryLayout.thumbnail
     @State private var loadingMore = false
-    @EnvironmentObject private var path: NavigationCoordinator
 
     static let columns = [
         GridItem(.adaptive(minimum: GalleryThumbnail.minWidth), spacing: GalleryThumbnail.spacing, alignment: .top)
@@ -298,21 +346,7 @@ struct GalleryListView: View {
 
     @ViewBuilder private var content: some View {
         ForEach(entries.indices, id: \.self) { index in
-            let entry = entries[index]
-            Button {
-                path.push(MangaViewController(source: source, manga: entry, parent: path.rootViewController))
-            } label: {
-                GalleryEntry(
-                    source: source,
-                    manga: entry,
-                    bookmarked: bookmarkedItems.contains(entry.key),
-                    layout: layout
-                )
-            }
-            .buttonStyle(MangaGridButtonStyle())
-            .contextMenu {
-                LibraryMenuButton(entry: entry, bookmarkedItems: $bookmarkedItems, path: path)
-            }
+            GalleryButton(source: source, gallery: entries[index], layout: layout, bookmarkedItems: $bookmarkedItems)
         }
         if !loadingMore, !entries.isEmpty {
             Color.clear

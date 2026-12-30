@@ -686,8 +686,8 @@ extension NewSourceViewController {
             )
         }
 
-        if source.key == FavoriteSite.source {
-            rightBarButtonItems.append(GalleryLayoutButton())
+        if GalleryLayout.isUsed(by: source.key) {
+            rightBarButtonItems.append(GalleryLayoutButton(sharpens: source.key == FavoriteSite.source))
         }
 
         navigationItem.rightBarButtonItems = rightBarButtonItems

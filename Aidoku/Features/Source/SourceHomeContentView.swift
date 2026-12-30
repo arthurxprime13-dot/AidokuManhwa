@@ -44,7 +44,7 @@ struct SourceHomeContentView: View {
     @StateObject private var path: NavigationCoordinator
 
     private var isGallery: Bool {
-        source.key == FavoriteSite.source
+        GalleryLayout.isUsed(by: source.key)
     }
 
     private var currentListing: AidokuRunner.Listing? {
@@ -268,6 +268,8 @@ struct SourceHomeContentView: View {
             ForEach(home.components.indices, id: \.self) { offset in
                 let component = home.components[offset]
                 switch component.value {
+                    case .scroller where isGallery, .mangaList where isGallery:
+                        GalleryHomeRow(source: source, component: component, bookmarkedItems: $bookmarkedItems)
                     case .imageScroller:
                         HomeImageScrollerView(source: source, component: component, partial: partial)
                     case .bigScroller:
