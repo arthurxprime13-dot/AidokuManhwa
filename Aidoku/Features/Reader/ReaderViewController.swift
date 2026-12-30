@@ -619,8 +619,29 @@ extension ReaderViewController {
             message: failure?.chapterKey == chapter.key ? failure?.message : NSLocalizedString("FAILED_CHAPTER_LOAD_INFO"),
             preferredStyle: .alert
         )
+        if failure?.chapterKey == chapter.key, let page = SourceWebsiteView.page(for: source) {
+            alert.addAction(UIAlertAction(title: page.title, style: .default) { [weak self] _ in
+                self?.openSourceWebsite(page)
+            })
+        }
         alert.addAction(UIAlertAction(title: NSLocalizedString("OK"), style: .cancel))
         present(alert, animated: true)
+    }
+
+    /// Opens the website for a check that's up to the reader, then tries the chapter again.
+    private func openSourceWebsite(_ page: SourceWebsiteView.Page) {
+        guard let source else { return }
+        weak var sheet: UIViewController?
+        let view = SourceWebsiteView(page: page, sourceKey: source.key) { [weak self] in
+            sheet?.dismiss(animated: true) {
+                self?.activityIndicator.startAnimating()
+                self?.loadCurrentChapter()
+            }
+        }
+        let controller = UIHostingController(rootView: view)
+        controller.isModalInPresentation = true // closing it with the button always tries again
+        sheet = controller
+        present(controller, animated: true)
     }
 
     @objc func openReaderSettings() {
